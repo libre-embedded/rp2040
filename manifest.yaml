@@ -1,0 +1,21 @@
+---
+default_target: groups-all
+
+params:
+  slug: rp2040
+
+includes:
+  - config/includes/license.yaml
+  - config/includes/yambs.yaml
+
+compiles:
+  - name: local
+    configs:
+      - local/configs
+
+groups:
+  - name: all
+    dependencies:
+      - groups-license
+      - groups-yambs-native-renders
+      - groups-yambs-embedded-renders

@@ -1,0 +1,60 @@
+<!--
+    =====================================
+    generator=datazen
+    version=3.2.3
+    hash=5da5289724353dfd77e81f3db9b33572
+    =====================================
+-->
+
+# rp2040 ([0.1.0](https://github.com/libre-embedded/rp2040/releases/tag/0.1.0))
+
+[![codecov](https://codecov.io/gh/libre-embedded/rp2040/branch/main/graph/badge.svg)](https://codecov.io/gh/libre-embedded/rp2040)
+![Build Status](https://github.com/libre-embedded/rp2040/actions/workflows/yambs-project.yml/badge.svg)
+
+*RP2040 firmware applications.*
+
+## Documentation
+
+### Generated
+
+* By [sphinx+breathe+exhale](https://vkottler.github.io/cpp/sphinx/rp2040/)
+(What's [sphinx](https://www.sphinx-doc.org/en/master/) /
+[breathe](https://breathe.readthedocs.io/en/latest/) /
+[exhale](https://exhale.readthedocs.io/en/latest/)?)
+
+## Workflow
+
+Install [vmklib](https://github.com/libre-embedded/vmklib) such that you can
+`mk --version` (a `pip install vmklib` to your desired Python environment is
+all that's needed).
+
+From a fresh checkout:
+
+```
+git submodule update --init
+mk dz-sync
+mk download-toolchains
+mk g
+```
+
+This should result in fully compiled code that you can now use or add to.
+
+
+### Generating Interfaces
+
+Structs and enumerations can be defined for
+[ifgen](https://github.com/libre-embedded/ifgen) which can then generate C++ source
+code into the project.
+
+Generating configurations based on an
+[SVD](https://github.com/libre-embedded/ifgen/tree/master/ifgen/data/svd) file:
+
+```
+mk ifgen-svd-XMC4700
+```
+
+Generating code from an `ifgen.yaml` in the root directory of the project:
+
+```
+mk ifgen
+```
