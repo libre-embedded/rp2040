@@ -1,3 +1,5 @@
+#include "hal-rp2040/generated/structs/io_bank.h"
+#include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
 #include "picolibc-semihost/App.h"
 
@@ -16,11 +18,21 @@ void register_commands(CommandLineApp &app)
 
 int main(void)
 {
+    using namespace RP2040;
     (void)enable_semihosting;
 
     App app(register_commands);
 
-    RP2040::SIO->GPIO_OE_SET = 1u << 25u;
+    /* Boot peripheral. */
+    RESETS->clear_RESET_io_bank0();
+    while (!RESETS->get_RESET_DONE_io_bank0())
+    {
+        ;
+    }
+
+    /* Set pin to SIO mux and enable via SIO. */
+    IO_BANK0->set_GPIO25_CTRL_FUNCSEL(IO_BANK_GPIO25_CTRL_FUNCSEL::sio_25);
+    SIO->GPIO_OE_SET = 1u << 25u;
 
     // configure (clock to gpio and measure on saleae)
 
