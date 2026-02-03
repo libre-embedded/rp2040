@@ -14,9 +14,17 @@ void do_toggle(CommandLine &cli)
     RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
 }
 
+void do_clocks(CommandLine &cli)
+{
+    (void)cli;
+    // 2.15.6.2 p190
+    cli.log(nullptr, "wip\n");
+}
+
 void register_commands(CommandLineApp &app)
 {
     app.add_handler("toggle", do_toggle, "toggle board LED");
+    app.add_handler("clocks", do_clocks, "print clock speeds");
 }
 
 static void enable_io_bank(void)
