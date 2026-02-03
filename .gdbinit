@@ -14,6 +14,7 @@ load
 break main
 continue
 set var enable_semihosting = true
+continue
 
 # Enable semihosting (for the debugger).
 # monitor semihosting breakOnError
