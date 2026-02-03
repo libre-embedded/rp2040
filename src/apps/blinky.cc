@@ -3,6 +3,7 @@
 #include "hal-rp2040/generated/structs/pll_sys.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
+#include "hal-rp2040/generated/structs/uart.h"
 #include "hal-rp2040/generated/structs/xosc.h"
 #include "picolibc-semihost/App.h"
 
@@ -21,10 +22,32 @@ void do_clocks(CommandLine &cli)
     cli.log(nullptr, "wip\n");
 }
 
+static void uart_write_blocking(const uint8_t *src, size_t len)
+{
+    using namespace RP2040;
+
+    for (size_t i = 0; i < len; ++i)
+    {
+        while (UART0->get_UARTFR_TXFF())
+        {
+            ;
+        }
+        UART0->set_UARTDR_DATA(*src++);
+    }
+}
+
+void do_uart(CommandLine &cli)
+{
+    (void)cli;
+    const char *message = "Hello, world!\n";
+    uart_write_blocking((const uint8_t *)message, strlen(message));
+}
+
 void register_commands(CommandLineApp &app)
 {
     app.add_handler("toggle", do_toggle, "toggle board LED");
     app.add_handler("clocks", do_clocks, "print clock speeds");
+    app.add_handler("uart", do_uart, "UART testing");
 }
 
 static void enable_io_bank(void)
@@ -71,8 +94,10 @@ static void io_pin_init(void)
     SIO->GPIO_OE_SET = (1u << 25u); // | (1 << 16u);
 
     /* Set up uart0 pins. */
-    IO_BANK0->set_GPIO16_CTRL_FUNCSEL(IO_BANK_GPIO16_CTRL_FUNCSEL::uart0_tx);
-    IO_BANK0->set_GPIO17_CTRL_FUNCSEL(IO_BANK_GPIO17_CTRL_FUNCSEL::uart0_rx);
+    // IO_BANK0->set_GPIO16_CTRL_FUNCSEL(IO_BANK_GPIO16_CTRL_FUNCSEL::uart0_tx);
+    // IO_BANK0->set_GPIO17_CTRL_FUNCSEL(IO_BANK_GPIO17_CTRL_FUNCSEL::uart0_rx);
+    IO_BANK0->set_GPIO0_CTRL_FUNCSEL(IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
+    IO_BANK0->set_GPIO1_CTRL_FUNCSEL(IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
 }
 
 static void clock_init(void)
@@ -103,7 +128,7 @@ static void clock_init(void)
     /* Configure system PLL. */
     enable_sys_pll();
     PLL_SYS->set_CS_REFDIV(1);
-    PLL_SYS->set_FBDIV_INT(125);
+    PLL_SYS->set_FBDIV_INT(128);
 
     /* Turn on power and VCO. */
     PLL_SYS->set_PWR(false /* PD */, true /* DSMPD */, true /* POSTDIVPD */,
@@ -124,7 +149,7 @@ static void clock_init(void)
         IO_BANK_GPIO21_CTRL_FUNCSEL::clocks_gpout_0);
     CLOCKS->set_CLK_GPOUT0_CTRL_AUXSRC(
         CLOCKS_CLK_GPOUT0_CTRL_AUXSRC::clksrc_pll_sys);
-    CLOCKS->set_CLK_GPOUT0_DIV(0, 125000);
+    CLOCKS->set_CLK_GPOUT0_DIV(0, 6400);
     CLOCKS->set_CLK_GPOUT0_CTRL_ENABLE();
     */
 
@@ -155,6 +180,21 @@ static void platform_init(void)
     {
         ;
     }
+
+    // (128 * 10^6)/(16 * 4000000) = 2
+    UART0->set_UARTIBRD(2);
+    UART0->set_UARTFBRD(0);
+    UART0->set_UARTLCR_H(false, false, false, false, true, 3, false);
+    UART0->set_UARTCR(true, false, false, false, true, true, false, false,
+                      false, false, false, false);
+    UART0->set_UARTDMACR(true, true, false);
+
+    // 4.2.7
+    // set baudrate (need params)
+    // set format
+    // enable fifos
+    // enable uart + tx/rx
+    // enable DREQ
 
     io_pin_init();
 }
