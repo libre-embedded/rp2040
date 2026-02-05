@@ -7,14 +7,20 @@
 #include "hal-rp2040/generated/structs/sio.h"
 #include "hal-rp2040/generated/structs/uart.h"
 #include "hal-rp2040/generated/structs/xosc.h"
+#include "interrupts.h"
 #include "picolibc-semihost/App.h"
 
 extern volatile bool enable_semihosting;
 
+static inline void toggle_board_led(void)
+{
+    RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+}
+
 void do_toggle(CommandLine &cli)
 {
     (void)cli;
-    RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+    toggle_board_led();
 }
 
 /*
@@ -215,20 +221,13 @@ void dma_handler(void)
 {
     using namespace RP2040;
 
-    SIO->GPIO_OUT_XOR = 1u << 25u;
+    toggle_board_led();
 
     buffer.pop_n(nullptr, DMA->DEBUG[chan_idx].DBG_TCR);
     DMA->INTS0 = 1 << chan_idx;
 
     // queue up next transaction?
 }
-
-typedef void (*irq_handler_t)(void);
-static inline irq_handler_t add_thumb_bit(irq_handler_t addr)
-{
-    return (irq_handler_t)(((uintptr_t)addr) | 0x1);
-}
-alignas(256) static irq_handler_t vtable[32 + 16] = {};
 
 int main(void)
 {
@@ -254,18 +253,8 @@ int main(void)
         }
     });
 
-    /* Set up vector table. */
-    const irq_handler_t *existing = (const irq_handler_t *)PPB->VTOR;
-    for (std::size_t i = 0; i < 32 + 16; i++)
-    {
-        vtable[i] = existing[i];
-    }
-    vtable[16 + 11] = add_thumb_bit(dma_handler);
-
-    PPB->VTOR = reinterpret_cast<decltype(PPB->VTOR)>(&vtable);
-    PPB->NVIC_ISER |= 1 << 11u;
-
-    /* Enable DMA interrupt. */
+    /* Set up DMA interrupt. */
+    Interrupts::singleton().set_handler(dma_handler, Interrupts::IRQ::DMA_0);
     DMA->INTE0 = 1 << chan_idx;
 
     App app(register_commands);
