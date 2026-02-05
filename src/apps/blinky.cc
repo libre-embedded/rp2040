@@ -1,6 +1,8 @@
 #include "hal-rp2040/generated/structs/clocks.h"
+#include "hal-rp2040/generated/structs/dma.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
 #include "hal-rp2040/generated/structs/pll_sys.h"
+#include "hal-rp2040/generated/structs/ppb.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
 #include "hal-rp2040/generated/structs/uart.h"
@@ -15,13 +17,7 @@ void do_toggle(CommandLine &cli)
     RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
 }
 
-void do_clocks(CommandLine &cli)
-{
-    (void)cli;
-    // 2.15.6.2 p190
-    cli.log(nullptr, "wip\n");
-}
-
+/*
 static void uart_write_blocking(const uint8_t *src, size_t len)
 {
     using namespace RP2040;
@@ -35,18 +31,26 @@ static void uart_write_blocking(const uint8_t *src, size_t len)
         UART0->set_UARTDR_DATA(*src++);
     }
 }
+*/
+
+static constexpr auto chan_idx = 0;
+static constexpr auto num_bits = 8;
+using DmaBuffer = Coral::PcBuffer<1u << num_bits, char, 1u << num_bits>;
+static DmaBuffer buffer(true);
 
 void do_uart(CommandLine &cli)
 {
     (void)cli;
-    const char *message = "Hello, world!\n";
-    uart_write_blocking((const uint8_t *)message, strlen(message));
+    const char *message = "Hello, world!\r\n";
+
+    // uart_write_blocking((const uint8_t *)message, strlen(message));
+
+    buffer.push_n(message, strlen(message));
 }
 
 void register_commands(CommandLineApp &app)
 {
     app.add_handler("toggle", do_toggle, "toggle board LED");
-    app.add_handler("clocks", do_clocks, "print clock speeds");
     app.add_handler("uart", do_uart, "UART testing");
 }
 
@@ -181,6 +185,14 @@ static void platform_init(void)
         ;
     }
 
+    /* Enable DMA. */
+    RESETS->set_RESET_dma();
+    RESETS->clear_RESET_dma();
+    while (!RESETS->get_RESET_DONE_dma())
+    {
+        ;
+    }
+
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
     UART0->set_UARTFBRD(0);
@@ -199,6 +211,25 @@ static void platform_init(void)
     io_pin_init();
 }
 
+void dma_handler(void)
+{
+    using namespace RP2040;
+
+    SIO->GPIO_OUT_XOR = 1u << 25u;
+
+    buffer.pop_n(nullptr, DMA->DEBUG[chan_idx].DBG_TCR);
+    DMA->INTS0 = 1 << chan_idx;
+
+    // queue up next transaction?
+}
+
+typedef void (*irq_handler_t)(void);
+static inline irq_handler_t add_thumb_bit(irq_handler_t addr)
+{
+    return (irq_handler_t)(((uintptr_t)addr) | 0x1);
+}
+alignas(256) static irq_handler_t vtable[32 + 16] = {};
+
 int main(void)
 {
     using namespace RP2040;
@@ -206,11 +237,41 @@ int main(void)
 
     platform_init();
 
+    /* Configure DMA. channel. */
+    auto &chan = DMA->CONTROL[chan_idx];
+    chan.set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, true, false, num_bits,
+                      false, chan_idx, DMA_TREQ_SEL::UART0_TX, false, false,
+                      false, false, false);
+    chan.READ_ADDR = reinterpret_cast<decltype(chan.READ_ADDR)>(buffer.head());
+    chan.WRITE_ADDR =
+        reinterpret_cast<decltype(chan.WRITE_ADDR)>(&UART0->UARTDR);
+
+    buffer.clear();
+    buffer.set_data_available([&chan](DmaBuffer *buf) {
+        if (!buf->empty() and !chan.get_CTRL_TRIG_BUSY())
+        {
+            chan.AL1_TRANS_COUNT_TRIG = buf->state.data_available();
+        }
+    });
+
+    /* Set up vector table. */
+    const irq_handler_t *existing = (const irq_handler_t *)PPB->VTOR;
+    for (std::size_t i = 0; i < 32 + 16; i++)
+    {
+        vtable[i] = existing[i];
+    }
+    vtable[16 + 11] = add_thumb_bit(dma_handler);
+
+    PPB->VTOR = reinterpret_cast<decltype(PPB->VTOR)>(&vtable);
+    PPB->NVIC_ISER |= 1 << 11u;
+
+    /* Enable DMA interrupt. */
+    DMA->INTE0 = 1 << chan_idx;
+
     App app(register_commands);
     while (true)
     {
         app.poll_stdin();
-        // RP2040::SIO->GPIO_OUT_XOR = 1u << 16u;
     }
 
     return 0;
