@@ -217,18 +217,6 @@ static void platform_init(void)
     io_pin_init();
 }
 
-void dma_handler(void)
-{
-    using namespace RP2040;
-
-    toggle_board_led();
-
-    buffer.pop_n(nullptr, DMA->DEBUG[chan_idx].DBG_TCR);
-    DMA->INTS0 = 1 << chan_idx;
-
-    // queue up next transaction?
-}
-
 int main(void)
 {
     using namespace RP2040;
@@ -254,7 +242,14 @@ int main(void)
     });
 
     /* Set up DMA interrupt. */
-    Interrupts::singleton().set_handler(dma_handler, Interrupts::IRQ::DMA_0);
+    Interrupts::singleton().set_handler(
+        []() {
+            toggle_board_led();
+            buffer.pop_n(nullptr, DMA->DEBUG[chan_idx].DBG_TCR);
+            DMA->INTS0 = 1 << chan_idx;
+            // queue up next transaction?
+        },
+        Interrupts::IRQ::DMA0);
     DMA->INTE0 = 1 << chan_idx;
 
     App app(register_commands);

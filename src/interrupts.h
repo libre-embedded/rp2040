@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <stdint.h>
 
 namespace RP2040
@@ -19,10 +20,10 @@ class Interrupts
     /* 2.3.2 (p60) */
     enum class IRQ : uint8_t
     {
-        TIMER_0,
-        TIMER_1 = 1,
-        TIMER_2 = 2,
-        TIMER_3 = 3,
+        TIMER0,
+        TIMER1 = 1,
+        TIMER2 = 2,
+        TIMER3 = 3,
         PWM_WRAP = 4,
         USBCTRL = 5,
         XIP = 6,
@@ -30,8 +31,8 @@ class Interrupts
         PIO0_1 = 8,
         PIO1_0 = 9,
         PIO1_1 = 10,
-        DMA_0 = 11,
-        DMA_1 = 12,
+        DMA0 = 11,
+        DMA1 = 12,
         IO_BANK0 = 13,
         IO_QSPI = 14,
         SIO_PROC0 = 15,
@@ -52,12 +53,18 @@ class Interrupts
         USER5 = 31
     };
 
+    using InterruptHandler = std::function<void(void)>;
+
+    void set_handler(InterruptHandler handler, IRQ irq, bool enable = true);
+
+    void try_call_handler(IRQ irq);
+
     typedef void (*irq_handler_t)(void);
-    void set_handler(irq_handler_t handler, IRQ irq, bool enable = true);
 
   protected:
     /* Lowest 8 bits of address are masked so ensure alignment. */
     alignas(256) std::array<irq_handler_t, irq_offset + num_irqs> vtable;
+    std::array<InterruptHandler, num_irqs> handlers;
 };
 
 } // namespace RP2040
