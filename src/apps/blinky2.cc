@@ -53,14 +53,6 @@ static void platform_init(void)
         ;
     }
 
-    /* Enable DMA. */
-    RESETS->set_RESET_dma();
-    RESETS->clear_RESET_dma();
-    while (!RESETS->get_RESET_DONE_dma())
-    {
-        ;
-    }
-
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
     UART0->set_UARTFBRD(0);

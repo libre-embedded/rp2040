@@ -1,4 +1,5 @@
 #include "dma_channels.h"
+#include "hal-rp2040/generated/structs/resets.h"
 
 namespace RP2040
 {
@@ -28,6 +29,14 @@ struct DmaChannels::Channel *DmaChannels::get_channel(void)
 
 DmaChannels::DmaChannels()
 {
+    /* Enable DMA. */
+    RESETS->set_RESET_dma();
+    RESETS->clear_RESET_dma();
+    while (!RESETS->get_RESET_DONE_dma())
+    {
+        ;
+    }
+
     num_channels = DMA->N_CHANNELS;
 
     for (auto i = 0; i < num_channels; i++)
