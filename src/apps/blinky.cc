@@ -23,35 +23,17 @@ void do_toggle(CommandLine &cli)
     toggle_board_led();
 }
 
-/*
-static void uart_write_blocking(const uint8_t *src, size_t len)
-{
-    using namespace RP2040;
-
-    for (size_t i = 0; i < len; ++i)
-    {
-        while (UART0->get_UARTFR_TXFF())
-        {
-            ;
-        }
-        UART0->set_UARTDR_DATA(*src++);
-    }
-}
-*/
-
-static constexpr auto chan_idx = 0;
 static constexpr auto num_bits = 8;
 using DmaBuffer = Coral::PcBuffer<1u << num_bits, char, 1u << num_bits>;
-static DmaBuffer buffer(true);
+static DmaBuffer tx_buffer;
+static DmaBuffer rx_buffer;
 
 void do_uart(CommandLine &cli)
 {
     (void)cli;
-    const char *message = "Hello, world!\r\n";
 
-    // uart_write_blocking((const uint8_t *)message, strlen(message));
-
-    buffer.push_n(message, strlen(message));
+    const char *message = "Hello, world! (1) Hello, world! (2)\r\n";
+    tx_buffer.push_n(message, strlen(message));
 }
 
 void register_commands(CommandLineApp &app)
@@ -217,6 +199,23 @@ static void platform_init(void)
     io_pin_init();
 }
 
+extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
+{
+    (void)file;
+    (void)semihosting_enabled;
+
+    if (c == '\n')
+    {
+        tx_buffer.push_n("\r\n", 2);
+    }
+    else
+    {
+        tx_buffer.push(c);
+    }
+
+    return 0;
+}
+
 int main(void)
 {
     using namespace RP2040;
@@ -224,38 +223,135 @@ int main(void)
 
     platform_init();
 
-    /* Configure DMA. channel. */
-    auto &chan = DMA->CONTROL[chan_idx];
-    chan.set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, true, false, num_bits,
-                      false, chan_idx, DMA_TREQ_SEL::UART0_TX, false, false,
-                      false, false, false);
-    chan.READ_ADDR = reinterpret_cast<decltype(chan.READ_ADDR)>(buffer.head());
-    chan.WRITE_ADDR =
-        reinterpret_cast<decltype(chan.WRITE_ADDR)>(&UART0->UARTDR);
+    // need a channel claim interface
+    static constexpr auto tx_chan_idx = 0;
+    static constexpr auto rx_chan_idx = 1;
+    static constexpr uint32_t tx_mask = 1 << tx_chan_idx;
+    static constexpr uint32_t rx_mask = 1 << rx_chan_idx;
 
-    buffer.clear();
-    buffer.set_data_available([&chan](DmaBuffer *buf) {
-        if (!buf->empty() and !chan.get_CTRL_TRIG_BUSY())
+    /* Configure DMA transmit channel. */
+    auto &tx_chan = DMA->CONTROL[tx_chan_idx];
+    tx_chan.set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, true, false,
+                         num_bits, false, tx_chan_idx, DMA_TREQ_SEL::UART0_TX,
+                         false, false, false, false, false);
+    tx_chan.READ_ADDR =
+        reinterpret_cast<decltype(tx_chan.READ_ADDR)>(tx_buffer.head());
+    tx_chan.WRITE_ADDR =
+        reinterpret_cast<decltype(tx_chan.WRITE_ADDR)>(&UART0->UARTDR);
+
+    /*
+    tx_buffer.set_data_available([&tx_chan](DmaBuffer *buf) {
+        if (!buf->empty() and !tx_chan.get_CTRL_TRIG_BUSY())
         {
-            chan.AL1_TRANS_COUNT_TRIG = buf->state.data_available();
+            tx_chan.AL1_TRANS_COUNT_TRIG = buf->state.data_available();
         }
     });
+    */
+
+    /* Configure DMA receive channel. */
+    auto &rx_chan = DMA->CONTROL[rx_chan_idx];
+    rx_chan.set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, false, true,
+                         num_bits, true, rx_chan_idx, DMA_TREQ_SEL::UART0_RX,
+                         false, false, false, false, false);
+    rx_chan.READ_ADDR =
+        reinterpret_cast<decltype(rx_chan.READ_ADDR)>(&UART0->UARTDR);
+    rx_chan.WRITE_ADDR =
+        reinterpret_cast<decltype(rx_chan.WRITE_ADDR)>(rx_buffer.head());
+
+    volatile uint32_t read_count = 0;
+    volatile uint32_t write_count = 0;
+    volatile bool tx_active = false;
 
     /* Set up DMA interrupt. */
     Interrupts::singleton().set_handler(
-        []() {
+        [&write_count, &read_count, &tx_active]() {
             toggle_board_led();
-            buffer.pop_n(nullptr, DMA->DEBUG[chan_idx].DBG_TCR);
-            DMA->INTS0 = 1 << chan_idx;
-            // queue up next transaction?
+
+            decltype(DMA->INTS0) status = DMA->INTS0;
+            decltype(DMA->INTS0) status_w = 0;
+
+            /* Handle transmit interrupt. */
+            if (status & tx_mask)
+            {
+                write_count += DMA->DEBUG[tx_chan_idx].DBG_TCR;
+                // tx_buffer.pop_n(nullptr, DMA->DEBUG[tx_chan_idx].DBG_TCR);
+                status_w |= tx_mask;
+                tx_active = false;
+
+                /*
+                if (!tx_buffer.empty())
+                {
+                    DMA->CONTROL[tx_chan_idx].AL1_TRANS_COUNT_TRIG =
+                        tx_buffer.state.data_available();
+                    tx_active = true;
+                }
+                */
+            }
+
+            /* Handle receive interrupt. */
+            if (status & rx_mask)
+            {
+                read_count += DMA->DEBUG[rx_chan_idx].DBG_TCR;
+                // rx_buffer.push_n(nullptr, DMA->DEBUG[rx_chan_idx].DBG_TCR);
+                status_w |= rx_mask;
+                DMA->CONTROL[rx_chan_idx].AL1_TRANS_COUNT_TRIG = 1;
+            }
+
+            DMA->INTS0 = status_w;
         },
         Interrupts::IRQ::DMA0);
-    DMA->INTE0 = 1 << chan_idx;
+
+    rx_buffer.clear();
+    tx_buffer.clear();
+
+    DMA->INTE0 = tx_mask | rx_mask;
+
+    rx_chan.AL1_TRANS_COUNT_TRIG = 1;
 
     App app(register_commands);
+
+    char elem;
     while (true)
     {
         app.poll_stdin();
+
+        if (write_count or read_count)
+        {
+            DMA->INTE0 = 0;
+            if (write_count)
+            {
+                tx_buffer.pop_n(nullptr, write_count);
+                write_count = 0;
+            }
+            if (read_count)
+            {
+                rx_buffer.push_n(nullptr, read_count);
+                read_count = 0;
+            }
+            DMA->INTE0 = tx_mask | rx_mask;
+        }
+
+        while (!rx_buffer.empty())
+        {
+            rx_buffer.pop(elem);
+            if (elem == '\r')
+            {
+                app.buf.push('\n');
+                tx_buffer.push_n("\r\n", 2);
+            }
+            else
+            {
+                app.buf.push(elem);
+                tx_buffer.push(elem);
+            }
+        }
+
+        if (!tx_buffer.empty() and !tx_chan.get_CTRL_TRIG_BUSY() and
+            !tx_active)
+        {
+            tx_chan.AL1_TRANS_COUNT_TRIG = tx_buffer.state.data_available();
+            tx_active = true;
+        }
     }
 
     return 0;

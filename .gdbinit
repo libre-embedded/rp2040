@@ -13,7 +13,7 @@ load
 # Get to main.
 break main
 continue
-set var enable_semihosting = true
+# set var enable_semihosting = true
 continue
 
 # Enable semihosting (for the debugger).

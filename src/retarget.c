@@ -22,6 +22,7 @@ extern "C"
         }
     }
 
+    /*
     int putc_extra(char c, FILE *file, bool semihosting_enabled)
     {
         (void)c;
@@ -29,6 +30,7 @@ extern "C"
         (void)semihosting_enabled;
         return 0;
     }
+    */
 
     int flush_extra(FILE *file, bool semihosting_enabled)
     {

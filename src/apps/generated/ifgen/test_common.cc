@@ -14,8 +14,16 @@
 
 namespace RP2040
 {
-    /* Declared to ensure this namespace has been declared in general. */
+/* Declared to ensure this namespace has been declared in general. */
 };
+
+extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
+{
+    (void)c;
+    (void)file;
+    (void)semihosting_enabled;
+    return 0;
+}
 
 /**
  * A unit test for ifgen common.
