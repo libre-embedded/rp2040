@@ -101,19 +101,13 @@ int main(void)
     platform_init();
 
     /* Set up systick. */
-    Interrupts::singleton().set_sys_handler(
-        []() {
-            if (PPB->get_SYST_CSR_COUNTFLAG())
-            {
-                RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
-            }
-        },
-        Interrupts::SYS_IRQ::SYSTICK);
-
+    volatile uint32_t tick_ms = 0;
+    Interrupts::singleton().set_sys_handler([&tick_ms]() { tick_ms += 1; },
+                                            Interrupts::SYS_IRQ::SYSTICK);
     PPB->clear_SYST_CSR_ENABLE();
     PPB->set_SYST_CSR_CLKSOURCE();
     PPB->set_SYST_CSR_TICKINT();
-    PPB->set_SYST_RVR(12800000 - 1);
+    PPB->set_SYST_RVR(128000 - 1);
     PPB->set_SYST_CSR_ENABLE();
 
     RP2040::DmaUart<> uart;
@@ -121,8 +115,15 @@ int main(void)
 
     App app(register_commands);
     char elem;
+    uint32_t toggles = 0;
     while (true)
     {
+        if (toggles < tick_ms / 500)
+        {
+            RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+            toggles++;
+        }
+
         app.poll_stdin();
 
         uart.poll();
