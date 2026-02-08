@@ -1,5 +1,6 @@
 #include "bootrom.h"
 #include "clock.h"
+#include "core1.h"
 #include "dma_channels.h"
 #include "dma_uart.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
@@ -92,6 +93,33 @@ void register_commands(CommandLineApp &app)
 
 static RP2040::DmaUart<> *stdio = nullptr;
 
+namespace RP2040
+{
+extern volatile uint32_t systick;
+};
+
+void core1_main(void)
+{
+    using namespace RP2040;
+
+    /* Set up systick. */
+    PPB->clear_SYST_CSR_ENABLE();
+    PPB->set_SYST_CSR_CLKSOURCE();
+    PPB->set_SYST_CSR_TICKINT();
+    PPB->set_SYST_RVR(128000 - 1);
+    PPB->set_SYST_CSR_ENABLE();
+
+    uint32_t toggles = 0;
+    while (true)
+    {
+        if (toggles < systick / 500)
+        {
+            RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+            toggles++;
+        }
+    }
+}
+
 extern volatile bool enable_semihosting;
 int main(void)
 {
@@ -100,33 +128,25 @@ int main(void)
 
     platform_init();
 
-    /* Set up systick. */
-    volatile uint32_t tick_ms = 0;
-    Interrupts::singleton().set_sys_handler([&tick_ms]() { tick_ms += 1; },
-                                            Interrupts::SYS_IRQ::SYSTICK);
-    PPB->clear_SYST_CSR_ENABLE();
-    PPB->set_SYST_CSR_CLKSOURCE();
-    PPB->set_SYST_CSR_TICKINT();
-    PPB->set_SYST_RVR(128000 - 1);
-    PPB->set_SYST_CSR_ENABLE();
+    launch_core1(core1_main);
 
     RP2040::DmaUart<> uart;
     stdio = &uart;
 
     App app(register_commands);
     char elem;
-    uint32_t toggles = 0;
+    uint32_t prints = 0;
     while (true)
     {
-        if (toggles < tick_ms / 500)
-        {
-            RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
-            toggles++;
-        }
-
         app.poll_stdin();
 
         uart.poll();
+
+        if (prints < systick / 2000)
+        {
+            printf("Hello, world! %lu\n", prints);
+            prints++;
+        }
 
         // after UART and DMA cleanup: set up systick interrupt and get
         // a timer-based blinky working (basis for booting core1)

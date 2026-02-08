@@ -10,9 +10,12 @@ Interrupts &Interrupts::singleton()
     return inst;
 }
 
+volatile uint32_t systick = 0;
+
 void systick_irq(void)
 {
-    inst.try_call_sys_handler(Interrupts::SYS_IRQ::SYSTICK);
+    // inst.try_call_sys_handler(Interrupts::SYS_IRQ::SYSTICK);
+    systick += 1;
 }
 
 const Interrupts::irq_handler_t sys_irq_handlers[Interrupts::irq_offset] = {
@@ -176,12 +179,17 @@ void Interrupts::set_handler(InterruptHandler handler, IRQ irq, bool enable)
 }
 void Interrupts::set_sys_handler(InterruptHandler handler, SYS_IRQ irq)
 {
-    auto raw = std::to_underlying(irq);
-
-    if (sys_irq_handlers[raw])
+    switch (irq)
     {
-        sys_handlers[raw] = handler;
-        vtable[raw] = add_thumb_bit(sys_irq_handlers[raw]);
+    case SYS_IRQ::SYSTICK:
+        break;
+    default:
+        auto raw = std::to_underlying(irq);
+        if (sys_irq_handlers[raw])
+        {
+            sys_handlers[raw] = handler;
+            vtable[raw] = add_thumb_bit(sys_irq_handlers[raw]);
+        }
     }
 }
 
@@ -216,6 +224,10 @@ Interrupts::Interrupts() : vtable(), handlers(), sys_handlers()
         }
         PPB->VTOR = vtor_value;
     }
+
+    /* System handlers. */
+    systick = 0;
+    vtable[std::to_underlying(SYS_IRQ::SYSTICK)] = add_thumb_bit(systick_irq);
 }
 
 }; // namespace RP2040

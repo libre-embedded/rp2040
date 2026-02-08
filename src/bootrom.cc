@@ -1,4 +1,5 @@
 #include "bootrom.h"
+#include "core1.h"
 #include "hal-rp2040/generated/structs/ppb.h"
 #include <stdint.h>
 
@@ -36,6 +37,7 @@ void reset(bool bootloader)
     }
     else
     {
+        reset_core1();
         PPB->set_AIRCR(false, true, 0x05FA);
     }
 
