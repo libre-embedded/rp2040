@@ -1,8 +1,8 @@
+#include "bootrom.h"
 #include "clock.h"
 #include "dma_channels.h"
 #include "dma_uart.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
-#include "hal-rp2040/generated/structs/ppb.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
 #include "hal-rp2040/generated/structs/uart.h"
@@ -70,38 +70,23 @@ void do_toggle(CommandLine &cli)
     RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
 }
 
-__attribute__((noreturn)) void reset(bool bootloader);
-void reset(bool bootloader)
-{
-    if (bootloader)
-    {
-        /*
-        rom_reset_usb_boot_fn func =
-            (rom_reset_usb_boot_fn)rom_func_lookup(ROM_FUNC_RESET_USB_BOOT);
-        func(0, 0);
-        */
-    }
-    else
-    {
-        RP2040::PPB->set_AIRCR(false, true, 0x05FA);
-    }
-
-    while (true)
-    {
-        ;
-    }
-}
-
 void do_reset(CommandLine &cli)
 {
     (void)cli;
-    reset(false);
+    RP2040::reset(false);
+}
+
+void do_reset_boot(CommandLine &cli)
+{
+    (void)cli;
+    RP2040::reset(true);
 }
 
 void register_commands(CommandLineApp &app)
 {
     app.add_handler("toggle", do_toggle, "toggle board LED");
     app.add_handler("r", do_reset, "system reset");
+    app.add_handler("rb", do_reset_boot, "USB bootloader reset");
 }
 
 static RP2040::DmaUart<> *stdio = nullptr;
