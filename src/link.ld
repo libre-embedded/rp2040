@@ -341,11 +341,8 @@ SECTIONS
 
 	.stack1_dummy (NOLOAD):
 	{
-		*(.stack1*)
+		KEEP(*(.stack1*))
 	} > SCRATCH_X
-
-	__StackOneTop = ORIGIN(SCRATCH_X) + LENGTH(SCRATCH_X);
-	__StackOneBottom = __StackOneTop - SIZEOF(.stack1_dummy);
 
 	/* Throw away C++ exception handling information */
 

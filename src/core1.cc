@@ -34,8 +34,7 @@ static inline uint32_t multicore_fifo_pop_blocking(void)
     return SIO->FIFO_RD;
 }
 
-static inline void multicore_launch_core1_raw(void (*entry)(void),
-                                              uint32_t *sp,
+static inline void multicore_launch_core1_raw(void (*entry)(void), void *sp,
                                               uint32_t vector_table)
 {
     // Values to be sent in order over the FIFO from core 0 to core 1
@@ -84,12 +83,10 @@ void reset_core1(void)
     (void)value;
 }
 
-void multicore_launch_core1_with_stack(core1_entry_t entry,
-                                       uint32_t *stack_bottom,
-                                       size_t stack_size_bytes)
+void launch_core1_with_stack(core1_entry_t entry, core1_stack_t &stack)
 {
-    multicore_launch_core1_raw(
-        entry, stack_bottom + stack_size_bytes / sizeof(uint32_t), PPB->VTOR);
+    /* Full descending stack. */
+    multicore_launch_core1_raw(entry, stack.data() + stack.size(), PPB->VTOR);
 }
 
 } // namespace RP2040

@@ -120,6 +120,8 @@ void core1_main(void)
     }
 }
 
+static RP2040::core1_stack_t __attribute__((section(".stack1"))) core1_stack;
+
 extern volatile bool enable_semihosting;
 int main(void)
 {
@@ -128,7 +130,7 @@ int main(void)
 
     platform_init();
 
-    launch_core1(core1_main);
+    RP2040::launch_core1_with_stack(core1_main, core1_stack);
 
     RP2040::DmaUart<> uart;
     stdio = &uart;
