@@ -17,6 +17,15 @@ class Interrupts
     static constexpr auto irq_offset = 16;
     static constexpr auto num_irqs = 32;
 
+    enum class SYS_IRQ : uint8_t
+    {
+        NMI = 2,
+        HARDFAULT = 3,
+        SVCALL = 11,
+        PENDSV = 14,
+        SYSTICK = 15
+    };
+
     /* 2.3.2 (p60) */
     enum class IRQ : uint8_t
     {
@@ -56,8 +65,10 @@ class Interrupts
     using InterruptHandler = std::function<void(void)>;
 
     void set_handler(InterruptHandler handler, IRQ irq, bool enable = true);
+    void set_sys_handler(InterruptHandler handler, SYS_IRQ irq);
 
     void try_call_handler(IRQ irq);
+    void try_call_sys_handler(SYS_IRQ irq);
 
     typedef void (*irq_handler_t)(void);
 
@@ -65,6 +76,7 @@ class Interrupts
     /* Lowest 8 bits of address are masked so ensure alignment. */
     alignas(256) std::array<irq_handler_t, irq_offset + num_irqs> vtable;
     std::array<InterruptHandler, num_irqs> handlers;
+    std::array<InterruptHandler, irq_offset> sys_handlers;
 };
 
 } // namespace RP2040

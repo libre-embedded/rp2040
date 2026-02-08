@@ -10,6 +10,16 @@ Interrupts &Interrupts::singleton()
     return inst;
 }
 
+void systick_irq(void)
+{
+    inst.try_call_sys_handler(Interrupts::SYS_IRQ::SYSTICK);
+}
+
+const Interrupts::irq_handler_t sys_irq_handlers[Interrupts::irq_offset] = {
+    nullptr, nullptr, nullptr, nullptr,    nullptr, nullptr,
+    nullptr, nullptr, nullptr, nullptr,    nullptr, nullptr,
+    nullptr, nullptr, nullptr, systick_irq};
+
 void timer0_irq(void)
 {
     inst.try_call_handler(Interrupts::IRQ::TIMER0);
@@ -154,12 +164,24 @@ void Interrupts::set_handler(InterruptHandler handler, IRQ irq, bool enable)
 {
     auto raw = std::to_underlying(irq);
 
-    handlers[raw] = handler;
-
-    vtable[irq_offset + raw] = add_thumb_bit(irq_handlers[raw]);
-    if (enable)
+    if (irq_handlers[raw])
     {
-        PPB->NVIC_ISER |= 1 << raw;
+        handlers[raw] = handler;
+        vtable[irq_offset + raw] = add_thumb_bit(irq_handlers[raw]);
+        if (enable)
+        {
+            PPB->NVIC_ISER |= 1 << raw;
+        }
+    }
+}
+void Interrupts::set_sys_handler(InterruptHandler handler, SYS_IRQ irq)
+{
+    auto raw = std::to_underlying(irq);
+
+    if (sys_irq_handlers[raw])
+    {
+        sys_handlers[raw] = handler;
+        vtable[raw] = add_thumb_bit(sys_irq_handlers[raw]);
     }
 }
 
@@ -171,8 +193,16 @@ void Interrupts::try_call_handler(Interrupts::IRQ irq)
         handler();
     }
 }
+void Interrupts::try_call_sys_handler(Interrupts::SYS_IRQ irq)
+{
+    auto handler = sys_handlers[std::to_underlying(irq)];
+    if (handler)
+    {
+        handler();
+    }
+}
 
-Interrupts::Interrupts() : vtable(), handlers()
+Interrupts::Interrupts() : vtable(), handlers(), sys_handlers()
 {
     decltype(PPB->VTOR) vtor_value =
         reinterpret_cast<decltype(PPB->VTOR)>(&vtable);

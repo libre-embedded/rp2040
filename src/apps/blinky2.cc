@@ -3,6 +3,7 @@
 #include "dma_channels.h"
 #include "dma_uart.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
+#include "hal-rp2040/generated/structs/ppb.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
 #include "hal-rp2040/generated/structs/uart.h"
@@ -98,6 +99,22 @@ int main(void)
     (void)enable_semihosting;
 
     platform_init();
+
+    /* Set up systick. */
+    Interrupts::singleton().set_sys_handler(
+        []() {
+            if (PPB->get_SYST_CSR_COUNTFLAG())
+            {
+                RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+            }
+        },
+        Interrupts::SYS_IRQ::SYSTICK);
+
+    PPB->clear_SYST_CSR_ENABLE();
+    PPB->set_SYST_CSR_CLKSOURCE();
+    PPB->set_SYST_CSR_TICKINT();
+    PPB->set_SYST_RVR(12800000 - 1);
+    PPB->set_SYST_CSR_ENABLE();
 
     RP2040::DmaUart<> uart;
     stdio = &uart;
