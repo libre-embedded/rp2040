@@ -7,15 +7,16 @@ PROVIDE (__heap_end = __HeapLimit);
 
 MEMORY
 {
-    SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k /* SRAM4 */
-    SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k /* SRAM5 */
+    SCRATCH(rwx) : ORIGIN = 0x20040000, LENGTH = 8k /* SRAM4+5 */
+    /* SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k /* SRAM4 */
+    /* SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k /* SRAM5 */
 }
 
 __flash = 0x10000000;
 __flash_size = 0x200000;
 __ram = 0x20000000;
 __ram_size = 256k;
-__stack_size = 1k;
+__stack_size = 8k;
 
 /*****************************************************************************/
 
@@ -342,7 +343,7 @@ SECTIONS
 	.stack1_dummy (NOLOAD):
 	{
 		KEEP(*(.stack1*))
-	} > SCRATCH_X
+	} > SCRATCH
 
 	/* Throw away C++ exception handling information */
 
