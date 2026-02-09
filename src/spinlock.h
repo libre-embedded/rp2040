@@ -20,6 +20,7 @@ template <uint8_t lock> class Spinlock
 
     ~Spinlock()
     {
+        __asm volatile("dmb" : : : "memory");
         SIO->SPINLOCKS[lock] = 1;
     }
 };
