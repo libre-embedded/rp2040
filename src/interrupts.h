@@ -13,6 +13,8 @@ class Interrupts
     Interrupts();
     static Interrupts &singleton(void);
 
+    static void install_systick(uint32_t count);
+
     /* Could make template parameters. */
     static constexpr auto irq_offset = 16;
     static constexpr auto num_irqs = 32;

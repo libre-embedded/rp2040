@@ -1,8 +1,8 @@
 #include "clock.h"
 #include "hal-rp2040/generated/structs/clocks.h"
 #include "hal-rp2040/generated/structs/pll_sys.h"
-#include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/xosc.h"
+#include "macros.h"
 #include <utility>
 
 namespace RP2040
@@ -13,17 +13,6 @@ static void enable_xosc(void)
     using namespace RP2040;
     XOSC->set_CTRL_ENABLE(XOSC_CTRL_ENABLE::ENABLE);
     while (!XOSC->get_STATUS_STABLE())
-    {
-        ;
-    }
-}
-
-static void enable_sys_pll(void)
-{
-    using namespace RP2040;
-    RESETS->set_RESET_pll_sys();
-    RESETS->clear_RESET_pll_sys();
-    while (!RESETS->get_RESET_DONE_pll_sys())
     {
         ;
     }
@@ -53,7 +42,7 @@ void clock_init(void)
     }
 
     /* Configure system PLL. */
-    enable_sys_pll();
+    BOUNCE(pll_sys);
     PLL_SYS->set_CS_REFDIV(1);
     PLL_SYS->set_FBDIV_INT(128);
 

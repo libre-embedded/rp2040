@@ -10,6 +10,15 @@ Interrupts &Interrupts::singleton()
     return inst;
 }
 
+void Interrupts::install_systick(uint32_t count)
+{
+    PPB->clear_SYST_CSR_ENABLE();
+    PPB->set_SYST_CSR_CLKSOURCE();
+    PPB->set_SYST_CSR_TICKINT();
+    PPB->set_SYST_RVR(count - 1);
+    PPB->set_SYST_CSR_ENABLE();
+}
+
 volatile uint32_t systick = 0;
 
 void systick_irq(void)

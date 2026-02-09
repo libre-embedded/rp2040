@@ -3,6 +3,7 @@
 #include "coral/buffer/PcBuffer.h"
 #include "dma_channels.h"
 #include "hal-rp2040/generated/structs/uart.h"
+#include "macros.h"
 #include "spinlock.h"
 
 namespace RP2040
@@ -58,13 +59,16 @@ class DmaUart
         if (UART == UART0)
         {
             DMA->INTE0 = tx_dma->mask | rx_dma->mask;
+            BOUNCE(uart0);
+            status = &DMA->INTS0;
         }
         else
         {
             DMA->INTE1 = tx_dma->mask | rx_dma->mask;
+            BOUNCE(uart1);
+            status = &DMA->INTS1;
         }
 
-        status = (UART == UART0) ? &DMA->INTS0 : &DMA->INTS1;
         tx_pending = false;
     }
 

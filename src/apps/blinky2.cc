@@ -2,20 +2,21 @@
 #include "clock.h"
 #include "core1.h"
 #include "dma_uart.h"
-#include "hal-rp2040/generated/structs/io_bank.h"
-#include "hal-rp2040/generated/structs/ppb.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/uart.h"
-#include "hal-rp2040/generated/structs/xosc.h"
 #include "interrupts.h"
+#include "macros.h"
 #include "picolibc-semihost/App.h"
+#include "pin.h"
 #include "platform.h"
 #include "spinlock.h"
+
+using LedPin = RP2040::SioPin<25>;
 
 void do_toggle(CommandLine &cli)
 {
     (void)cli;
-    RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+    LedPin::toggle();
 }
 
 void do_reset(CommandLine &cli)
@@ -45,17 +46,17 @@ namespace RP2040
 extern volatile uint32_t systick;
 };
 
-static void uart_init(void)
+extern volatile bool enable_semihosting;
+int main(void)
 {
     using namespace RP2040;
+    (void)enable_semihosting;
 
-    /* Enable uart0. */
-    RESETS->set_RESET_uart0();
-    RESETS->clear_RESET_uart0();
-    while (!RESETS->get_RESET_DONE_uart0())
-    {
-        ;
-    }
+    stdio = nullptr;
+    platform_init();
+
+    DevUart uart;
+    stdio = &uart;
 
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
@@ -70,30 +71,10 @@ static void uart_init(void)
     IO_BANK0->set_GPIO1_CTRL_FUNCSEL(IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
 
     /* Set pin to SIO mux and enable via SIO. */
-    IO_BANK0->set_GPIO25_CTRL_FUNCSEL(IO_BANK_GPIO25_CTRL_FUNCSEL::sio_25);
-    SIO->GPIO_OE_SET = (1u << 25u);
-}
-
-extern volatile bool enable_semihosting;
-int main(void)
-{
-    using namespace RP2040;
-    (void)enable_semihosting;
-
-    stdio = nullptr;
-    platform_init();
-    uart_init();
-
-    DevUart uart;
-    stdio = &uart;
+    LedPin::initialize();
 
     launch_core1([&uart]() {
-        /* Set up systick. */
-        PPB->clear_SYST_CSR_ENABLE();
-        PPB->set_SYST_CSR_CLKSOURCE();
-        PPB->set_SYST_CSR_TICKINT();
-        PPB->set_SYST_RVR(128000 - 1);
-        PPB->set_SYST_CSR_ENABLE();
+        Interrupts::install_systick(128000);
 
         uint32_t toggles = 0;
         while (true)
@@ -102,7 +83,7 @@ int main(void)
 
             if (toggles < systick / 500)
             {
-                RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+                LedPin::toggle();
                 toggles++;
             }
         }
