@@ -6,11 +6,11 @@
 #include "hal-rp2040/generated/structs/io_bank.h"
 #include "hal-rp2040/generated/structs/ppb.h"
 #include "hal-rp2040/generated/structs/resets.h"
-#include "hal-rp2040/generated/structs/sio.h"
 #include "hal-rp2040/generated/structs/uart.h"
 #include "hal-rp2040/generated/structs/xosc.h"
 #include "interrupts.h"
 #include "picolibc-semihost/App.h"
+#include "spinlock.h"
 
 static void enable_io_bank(void)
 {
@@ -64,6 +64,12 @@ static void platform_init(void)
     UART0->set_UARTDMACR(true, true, false);
 
     io_pin_init();
+
+    /* Reset spinlocks. */
+    for (std::size_t i = 0; i < sio::SPINLOCKS_length; i++)
+    {
+        SIO->SPINLOCKS[i] = 1;
+    }
 }
 
 void do_toggle(CommandLine &cli)
@@ -128,6 +134,7 @@ int main(void)
     using namespace RP2040;
     (void)enable_semihosting;
 
+    stdio = nullptr;
     platform_init();
 
     RP2040::launch_core1_with_stack(core1_main, core1_stack);
@@ -162,16 +169,21 @@ int main(void)
         /* Handle input data. */
         while (!uart.rx.empty())
         {
-            uart.rx.pop(elem);
+            {
+                RP2040::Spinlock<1> rx_lock;
+                uart.rx.pop(elem);
+            }
+
             if (elem == '\r')
             {
-                uart.tx.push_n("\r\n", 2);
+                putc('\n', stdout);
                 app.buf.push('\n');
-                uart.tx.push_n("$ ", 2);
+                putc('$', stdout);
+                putc(' ', stdout);
             }
             else
             {
-                uart.tx.push(elem);
+                putc(elem, stdout);
                 app.buf.push(elem);
             }
         }
@@ -187,6 +199,7 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
 
     if (stdio)
     {
+        RP2040::Spinlock<0> tx_lock;
 
         if (c == '\n')
         {
