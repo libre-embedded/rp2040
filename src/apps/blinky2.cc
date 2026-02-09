@@ -1,7 +1,6 @@
 #include "bootrom.h"
 #include "clock.h"
 #include "core1.h"
-#include "dma_channels.h"
 #include "dma_uart.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
 #include "hal-rp2040/generated/structs/ppb.h"
@@ -10,67 +9,8 @@
 #include "hal-rp2040/generated/structs/xosc.h"
 #include "interrupts.h"
 #include "picolibc-semihost/App.h"
+#include "platform.h"
 #include "spinlock.h"
-
-static void enable_io_bank(void)
-{
-    using namespace RP2040;
-    RESETS->set_RESET_io_bank0();
-    RESETS->clear_RESET_io_bank0();
-    while (!RESETS->get_RESET_DONE_io_bank0())
-    {
-        ;
-    }
-}
-
-static void io_pin_init(void)
-{
-    using namespace RP2040;
-
-    enable_io_bank();
-
-    /* Set pin to SIO mux and enable via SIO. */
-    IO_BANK0->set_GPIO25_CTRL_FUNCSEL(IO_BANK_GPIO25_CTRL_FUNCSEL::sio_25);
-    // IO_BANK0->set_GPIO16_CTRL_FUNCSEL(IO_BANK_GPIO16_CTRL_FUNCSEL::sio_16);
-    SIO->GPIO_OE_SET = (1u << 25u); // | (1 << 16u);
-
-    /* Set up uart0 pins. */
-    // IO_BANK0->set_GPIO16_CTRL_FUNCSEL(IO_BANK_GPIO16_CTRL_FUNCSEL::uart0_tx);
-    // IO_BANK0->set_GPIO17_CTRL_FUNCSEL(IO_BANK_GPIO17_CTRL_FUNCSEL::uart0_rx);
-    IO_BANK0->set_GPIO0_CTRL_FUNCSEL(IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
-    IO_BANK0->set_GPIO1_CTRL_FUNCSEL(IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
-}
-
-static void platform_init(void)
-{
-    using namespace RP2040;
-
-    clock_init();
-
-    /* Enable uart0. */
-    RESETS->set_RESET_uart0();
-    RESETS->clear_RESET_uart0();
-    while (!RESETS->get_RESET_DONE_uart0())
-    {
-        ;
-    }
-
-    // (128 * 10^6)/(16 * 4000000) = 2
-    UART0->set_UARTIBRD(2);
-    UART0->set_UARTFBRD(0);
-    UART0->set_UARTLCR_H(false, false, false, false, true, 3, false);
-    UART0->set_UARTCR(true, false, false, false, true, true, false, false,
-                      false, false, false, false);
-    UART0->set_UARTDMACR(true, true, false);
-
-    io_pin_init();
-
-    /* Reset spinlocks. */
-    for (std::size_t i = 0; i < sio::SPINLOCKS_length; i++)
-    {
-        SIO->SPINLOCKS[i] = 1;
-    }
-}
 
 void do_toggle(CommandLine &cli)
 {
@@ -105,46 +45,34 @@ namespace RP2040
 extern volatile uint32_t systick;
 };
 
-void core1_main(void)
+static void uart_init(void)
 {
     using namespace RP2040;
 
-    /* Set up systick. */
-    PPB->clear_SYST_CSR_ENABLE();
-    PPB->set_SYST_CSR_CLKSOURCE();
-    PPB->set_SYST_CSR_TICKINT();
-    PPB->set_SYST_RVR(128000 - 1);
-    PPB->set_SYST_CSR_ENABLE();
-
-    if (stdio)
+    /* Enable uart0. */
+    RESETS->set_RESET_uart0();
+    RESETS->clear_RESET_uart0();
+    while (!RESETS->get_RESET_DONE_uart0())
     {
-        /*
-         * doesn't seem to work yet
-        Interrupts::singleton().set_handler(
-            []() {
-                stdio->poll();
-            },
-            Interrupts::IRQ::DMA0);
-            */
+        ;
     }
 
-    uint32_t toggles = 0;
-    while (true)
-    {
-        if (stdio)
-        {
-            stdio->poll();
-        }
+    // (128 * 10^6)/(16 * 4000000) = 2
+    UART0->set_UARTIBRD(2);
+    UART0->set_UARTFBRD(0);
+    UART0->set_UARTLCR_H(false, false, false, false, true, 3, false);
+    UART0->set_UARTCR(true, false, false, false, true, true, false, false,
+                      false, false, false, false);
+    UART0->set_UARTDMACR(true, true, false);
 
-        if (toggles < systick / 500)
-        {
-            RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
-            toggles++;
-        }
-    }
+    /* Set up uart0 pins. */
+    IO_BANK0->set_GPIO0_CTRL_FUNCSEL(IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
+    IO_BANK0->set_GPIO1_CTRL_FUNCSEL(IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
+
+    /* Set pin to SIO mux and enable via SIO. */
+    IO_BANK0->set_GPIO25_CTRL_FUNCSEL(IO_BANK_GPIO25_CTRL_FUNCSEL::sio_25);
+    SIO->GPIO_OE_SET = (1u << 25u);
 }
-
-static RP2040::core1_stack_t __attribute__((section(".stack1"))) core1_stack;
 
 extern volatile bool enable_semihosting;
 int main(void)
@@ -154,11 +82,31 @@ int main(void)
 
     stdio = nullptr;
     platform_init();
+    uart_init();
 
     DevUart uart;
     stdio = &uart;
 
-    RP2040::launch_core1_with_stack(core1_main, core1_stack);
+    launch_core1([&uart]() {
+        /* Set up systick. */
+        PPB->clear_SYST_CSR_ENABLE();
+        PPB->set_SYST_CSR_CLKSOURCE();
+        PPB->set_SYST_CSR_TICKINT();
+        PPB->set_SYST_RVR(128000 - 1);
+        PPB->set_SYST_CSR_ENABLE();
+
+        uint32_t toggles = 0;
+        while (true)
+        {
+            uart.poll();
+
+            if (toggles < systick / 500)
+            {
+                RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
+                toggles++;
+            }
+        }
+    });
 
     App app(register_commands);
     char elem;
@@ -203,6 +151,7 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
 
         if (c == '\n')
         {
+            // should push into an intermediate buffer until here
             stdio->tx.push_n("\r\n", 2);
         }
         else

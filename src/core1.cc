@@ -41,10 +41,13 @@ static inline void multicore_launch_core1_raw(void (*entry)(void), void *sp,
     //
     // vector_table is value for VTOR register
     // sp is initial stack pointer (SP)
-    // entry is the initial program counter (PC) (don't forget to set the thumb
-    // bit!)
-    const uint32_t cmd_sequence[] = {
-        0, 0, 1, (uintptr_t)vector_table, (uintptr_t)sp, (uintptr_t)entry};
+    // entry is the initial program counter (PC)
+    const uint32_t cmd_sequence[] = {0,
+                                     0,
+                                     1,
+                                     (uintptr_t)vector_table,
+                                     (uintptr_t)sp,
+                                     (uintptr_t)entry | 0x1};
 
     uint32_t seq = 0;
     do
@@ -83,10 +86,22 @@ void reset_core1(void)
     (void)value;
 }
 
-void launch_core1_with_stack(core1_entry_t entry, core1_stack_t &stack)
+static Core1Main core1_trampoline;
+
+void core1_main(void)
 {
+    core1_trampoline();
+}
+
+static byte_array<4096> __attribute__((section(".stack1"))) core1_stack;
+
+void launch_core1(Core1Main main)
+{
+    core1_trampoline = main;
+
     /* Full descending stack. */
-    multicore_launch_core1_raw(entry, stack.data() + stack.size(), PPB->VTOR);
+    multicore_launch_core1_raw(
+        core1_main, core1_stack.data() + core1_stack.size(), PPB->VTOR);
 }
 
 } // namespace RP2040
