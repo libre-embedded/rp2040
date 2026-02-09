@@ -8,11 +8,15 @@
 namespace RP2040
 {
 
-template <auto _num_bits = 8, typename element_t = char> class DmaUart
+template <uint8_t _tx_lock, uint8_t _rx_lock, auto _num_bits = 8,
+          typename element_t = char>
+class DmaUart
 {
   public:
     using Buffer =
         Coral::PcBuffer<1u << _num_bits, element_t, 1u << _num_bits>;
+    using TxLock = Spinlock<_tx_lock>;
+    using RxLock = Spinlock<_rx_lock>;
 
     static inline uint8_t num_bits(void)
     {
@@ -87,7 +91,7 @@ template <auto _num_bits = 8, typename element_t = char> class DmaUart
         if (current & tx_dma->mask)
         {
             {
-                Spinlock<0> tx_lock;
+                TxLock tx_lock;
                 tx.pop_n(nullptr, tx_dma->debug->DBG_TCR);
             }
             status_w |= tx_dma->mask;
@@ -96,7 +100,7 @@ template <auto _num_bits = 8, typename element_t = char> class DmaUart
         if (current & rx_dma->mask)
         {
             {
-                Spinlock<1> rx_lock;
+                RxLock rx_lock;
                 rx.push_n(nullptr, rx_dma->debug->DBG_TCR);
             }
             status_w |= rx_dma->mask;
@@ -113,7 +117,7 @@ template <auto _num_bits = 8, typename element_t = char> class DmaUart
             !tx_dma->control->get_CTRL_TRIG_BUSY())
         {
             {
-                Spinlock<0> tx_lock;
+                TxLock tx_lock;
                 tx_dma->control->AL1_TRANS_COUNT_TRIG =
                     tx.state.data_available();
             }

@@ -97,7 +97,8 @@ void register_commands(CommandLineApp &app)
     app.add_handler("rb", do_reset_boot, "USB bootloader reset");
 }
 
-static RP2040::DmaUart<> *stdio = nullptr;
+using DevUart = RP2040::DmaUart<0, 1>;
+static DevUart *stdio = nullptr;
 
 namespace RP2040
 {
@@ -154,7 +155,7 @@ int main(void)
     stdio = nullptr;
     platform_init();
 
-    RP2040::DmaUart<> uart;
+    DevUart uart;
     stdio = &uart;
 
     RP2040::launch_core1_with_stack(core1_main, core1_stack);
@@ -169,7 +170,7 @@ int main(void)
         while (!uart.rx.empty())
         {
             {
-                RP2040::Spinlock<1> rx_lock;
+                DevUart::RxLock rx_lock;
                 uart.rx.pop(elem);
             }
 
@@ -198,7 +199,7 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
 
     if (stdio)
     {
-        RP2040::Spinlock<0> tx_lock;
+        DevUart::TxLock tx_lock;
 
         if (c == '\n')
         {
