@@ -115,9 +115,26 @@ void core1_main(void)
     PPB->set_SYST_RVR(128000 - 1);
     PPB->set_SYST_CSR_ENABLE();
 
+    if (stdio)
+    {
+        /*
+         * doesn't seem to work yet
+        Interrupts::singleton().set_handler(
+            []() {
+                stdio->poll();
+            },
+            Interrupts::IRQ::DMA0);
+            */
+    }
+
     uint32_t toggles = 0;
     while (true)
     {
+        if (stdio)
+        {
+            stdio->poll();
+        }
+
         if (toggles < systick / 500)
         {
             RP2040::SIO->GPIO_OUT_XOR = 1u << 25u;
@@ -137,34 +154,16 @@ int main(void)
     stdio = nullptr;
     platform_init();
 
-    RP2040::launch_core1_with_stack(core1_main, core1_stack);
-
     RP2040::DmaUart<> uart;
     stdio = &uart;
 
+    RP2040::launch_core1_with_stack(core1_main, core1_stack);
+
     App app(register_commands);
     char elem;
-    uint32_t prints = 0;
     while (true)
     {
         app.poll_stdin();
-
-        uart.poll();
-
-        if (prints < systick / 2000)
-        {
-            printf("Hello, world! %lu\n", prints);
-            prints++;
-        }
-
-        // after UART and DMA cleanup: set up systick interrupt and get
-        // a timer-based blinky working (basis for booting core1)
-        // ideally at first make core1 the "wake for interrupt" handler
-
-        // to migrate handling to ISR: use different cores for main thread
-        // and interrupt context, use spinlocks to guard buffers
-        // the PcBuffer may need hooks exposed for lock acquire and release
-        // logic
 
         /* Handle input data. */
         while (!uart.rx.empty())
