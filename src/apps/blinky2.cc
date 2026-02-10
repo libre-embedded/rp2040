@@ -1,9 +1,11 @@
 #include "bootrom.h"
 #include "clock.h"
+#include "coral/buffer/MessageBuffer.h"
 #include "coral/buffer/cobs/Decoder.h"
 #include "coral/buffer/cobs/Encoder.h"
 #include "core1.h"
 #include "dma_uart.h"
+#include "generated/custom/struct_receiver.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/uart.h"
 #include "interrupts.h"
@@ -37,6 +39,7 @@ using ConsoleUart = RP2040::DmaUart<0, 1>;
 using CobsUart = RP2040::DmaUart<2, 3>;
 static ConsoleUart *stdio = nullptr;
 static CobsUart *cobs_out = nullptr;
+RP2040::StructReceiver receiver;
 
 namespace RP2040
 {
@@ -51,8 +54,24 @@ void do_print(CommandLine &cli)
     printf("Hello, world! (%lu.%lus)\n", val / 1000, val % 1000);
     if (cobs_out)
     {
+
+        static constexpr auto buf_siz = 64;
+        Coral::MessageBuffer<buf_siz, 1> buffer;
+        RP2040::byte_array<buf_siz> raw;
+        std::size_t len;
+        {
+            auto ctx = buffer.context();
+            ctx.custom<RP2040::default_endian, RP2040::struct_id_t>(
+                (const std::byte *)"Hello, world!", strlen("Hello, world!"));
+        }
+        buffer.get_message(raw.data(), len);
+
+        /*
         Coral::Cobs::MessageEncoder encoder("Hello, world!",
                                             strlen("Hello, world!"));
+        */
+        Coral::Cobs::MessageEncoder encoder(raw.data(), len);
+
         bool encoded = false;
         while (!encoded)
         {
@@ -127,14 +146,28 @@ int main(void)
         }
     });
 
+    receiver.non_struct = [](const std::byte *data, std::size_t len) {
+        printf("Custom message: '");
+        for (decltype(len) i = 0; i < len; i++)
+        {
+            putc((char)data[i], stdout);
+        }
+        printf("'.\n");
+
+        return len;
+    };
+
     using Decoder = Coral::Cobs::MessageDecoder<256, char>;
     Decoder decoder([](const Decoder::Array &message, std::size_t len) {
+        /*
         printf("\nCOBS message: '");
         for (decltype(len) i = 0; i < len; i++)
         {
             putc(message[i], stdout);
         }
         printf("'.\n");
+        */
+        receiver.handle_message<>((const std::byte *)message.data(), len);
     });
 
     App app(register_commands);
