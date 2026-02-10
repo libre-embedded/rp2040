@@ -1,5 +1,7 @@
 #include "bootrom.h"
 #include "clock.h"
+#include "coral/buffer/cobs/Decoder.h"
+#include "coral/buffer/cobs/Encoder.h"
 #include "core1.h"
 #include "dma_uart.h"
 #include "hal-rp2040/generated/structs/resets.h"
@@ -31,20 +33,42 @@ void do_reset_boot(CommandLine &cli)
     RP2040::reset(true);
 }
 
-void register_commands(CommandLineApp &app)
-{
-    app.add_handler("toggle", do_toggle, "toggle board LED");
-    app.add_handler("r", do_reset, "system reset");
-    app.add_handler("rb", do_reset_boot, "USB bootloader reset");
-}
-
-using DevUart = RP2040::DmaUart<0, 1>;
-static DevUart *stdio = nullptr;
+using ConsoleUart = RP2040::DmaUart<0, 1>;
+using CobsUart = RP2040::DmaUart<2, 3>;
+static ConsoleUart *stdio = nullptr;
+static CobsUart *cobs_out = nullptr;
 
 namespace RP2040
 {
 extern volatile uint32_t systick;
 };
+
+void do_print(CommandLine &cli)
+{
+    (void)cli;
+
+    auto val = RP2040::systick;
+    printf("Hello, world! (%lu.%lus)\n", val / 1000, val % 1000);
+    if (cobs_out)
+    {
+        Coral::Cobs::MessageEncoder encoder("Hello, world!",
+                                            strlen("Hello, world!"));
+        bool encoded = false;
+        while (!encoded)
+        {
+            CobsUart::TxLock tx_lock;
+            encoded = encoder.encode<CobsUart::Buffer, char>(cobs_out->tx);
+        }
+    }
+}
+
+void register_commands(CommandLineApp &app)
+{
+    app.add_handler("toggle", do_toggle, "toggle board LED");
+    app.add_handler("r", do_reset, "system reset");
+    app.add_handler("rb", do_reset_boot, "USB bootloader reset");
+    app.add_handler("print", do_print, "print test output");
+}
 
 extern volatile bool enable_semihosting;
 int main(void)
@@ -55,8 +79,10 @@ int main(void)
     stdio = nullptr;
     platform_init();
 
-    DevUart uart;
-    stdio = &uart;
+    ConsoleUart console(UART0);
+    stdio = &console;
+    CobsUart cobs(UART1);
+    cobs_out = &cobs;
 
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
@@ -70,16 +96,28 @@ int main(void)
     IO_BANK0->set_GPIO0_CTRL_FUNCSEL(IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
     IO_BANK0->set_GPIO1_CTRL_FUNCSEL(IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
 
+    UART1->set_UARTIBRD(2);
+    UART1->set_UARTFBRD(0);
+    UART1->set_UARTLCR_H(false, false, false, false, true, 3, false);
+    UART1->set_UARTCR(true, false, false, false, true, true, false, false,
+                      false, false, false, false);
+    UART1->set_UARTDMACR(true, true, false);
+
+    /* Set up uart1 pins. */
+    IO_BANK0->set_GPIO4_CTRL_FUNCSEL(IO_BANK_GPIO4_CTRL_FUNCSEL::uart1_tx);
+    IO_BANK0->set_GPIO5_CTRL_FUNCSEL(IO_BANK_GPIO5_CTRL_FUNCSEL::uart1_rx);
+
     /* Set pin to SIO mux and enable via SIO. */
     LedPin::initialize();
 
-    launch_core1([&uart]() {
+    launch_core1([&console, &cobs]() {
         Interrupts::install_systick(128000);
 
         uint32_t toggles = 0;
         while (true)
         {
-            uart.poll();
+            console.poll();
+            cobs.poll();
 
             if (toggles < systick / 500)
             {
@@ -89,6 +127,16 @@ int main(void)
         }
     });
 
+    using Decoder = Coral::Cobs::MessageDecoder<256, char>;
+    Decoder decoder([](const Decoder::Array &message, std::size_t len) {
+        printf("\nCOBS message: '");
+        for (decltype(len) i = 0; i < len; i++)
+        {
+            putc(message[i], stdout);
+        }
+        printf("'.\n");
+    });
+
     App app(register_commands);
     char elem;
     while (true)
@@ -96,11 +144,11 @@ int main(void)
         app.poll_stdin();
 
         /* Handle input data. */
-        while (!uart.rx.empty())
+        while (!console.rx.empty())
         {
             {
-                DevUart::RxLock rx_lock;
-                uart.rx.pop(elem);
+                ConsoleUart::RxLock rx_lock;
+                console.rx.pop(elem);
             }
 
             if (elem == '\r')
@@ -116,6 +164,12 @@ int main(void)
                 app.buf.push(elem);
             }
         }
+
+        if (!cobs.rx.empty())
+        {
+            CobsUart::RxLock rx_lock;
+            decoder.dispatch(cobs.rx);
+        }
     }
 
     return 0;
@@ -128,7 +182,7 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
 
     if (stdio)
     {
-        DevUart::TxLock tx_lock;
+        ConsoleUart::TxLock tx_lock;
 
         if (c == '\n')
         {
