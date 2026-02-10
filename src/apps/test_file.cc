@@ -9,14 +9,6 @@ int test1(int a, int b)
     return a + b;
 }
 
-extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
-{
-    (void)c;
-    (void)file;
-    (void)semihosting_enabled;
-    return 0;
-}
-
 int main(void)
 {
     std::cout << test1(1, 2) << std::endl;

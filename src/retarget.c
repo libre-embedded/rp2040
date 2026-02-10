@@ -22,15 +22,14 @@ extern "C"
         }
     }
 
-    /*
-    int putc_extra(char c, FILE *file, bool semihosting_enabled)
+    int __attribute__((weak)) putc_extra(char c, FILE *file,
+                                         bool semihosting_enabled)
     {
         (void)c;
         (void)file;
         (void)semihosting_enabled;
         return 0;
     }
-    */
 
     int flush_extra(FILE *file, bool semihosting_enabled)
     {
