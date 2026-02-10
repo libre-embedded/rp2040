@@ -1,6 +1,5 @@
 ---
 includes:
-  - config/python/ifgen/settings.yaml
-  - package://ifgen/plugins/struct_receiver.yaml
+  - config/python/ifgen/shared_runtime.yaml
 
-namespace: [rp2040]
+namespace: [RP2040]

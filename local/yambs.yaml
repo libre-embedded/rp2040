@@ -2,9 +2,27 @@
 includes:
   - ../config/python/yambs/cflag_groups.yaml
 
-default_target: rp2040
+default_target: RP2040
+uf2_family: RP2040
+
+cflag_groups:
+  RP2040: [-g, -ggdb]
+
+ldflag_groups:
+  RP2040: [-Tsrc/link.ld]
 
 variants:
-  rp2040:
+  RP2040:
     prefix: "arm-picolibc-eabi-"
-    cflag_groups: [picolib]
+    cflag_groups: [picolib, m0plus, armv6m]
+    ldflag_groups: [semihost]
+    targets: [uf2s]
+
+dependencies:
+  # - github: {repo: picolibc-semihost, owner: libre-embedded}
+  - directory: ../picolibc-semihost
+    as_source: true
+  - github: {repo: coral, owner: libre-embedded}
+    as_source: true
+  - directory: ../hal-rp2040
+    as_source: true
