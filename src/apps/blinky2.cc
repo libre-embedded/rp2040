@@ -54,30 +54,8 @@ void do_print(CommandLine &cli)
     printf("Hello, world! (%lu.%lus)\n", val / 1000, val % 1000);
     if (cobs_out)
     {
-
-        static constexpr auto buf_siz = 64;
-        Coral::MessageBuffer<buf_siz, 1> buffer;
-        RP2040::byte_array<buf_siz> raw;
-        std::size_t len;
-        {
-            auto ctx = buffer.context();
-            ctx.custom<RP2040::default_endian, RP2040::struct_id_t>(
-                (const std::byte *)"Hello, world!", strlen("Hello, world!"));
-        }
-        buffer.get_message(raw.data(), len);
-
-        /*
-        Coral::Cobs::MessageEncoder encoder("Hello, world!",
-                                            strlen("Hello, world!"));
-        */
-        Coral::Cobs::MessageEncoder encoder(raw.data(), len);
-
-        bool encoded = false;
-        while (!encoded)
-        {
-            CobsUart::TxLock tx_lock;
-            encoded = encoder.encode<CobsUart::Buffer, char>(cobs_out->tx);
-        }
+        cobs_out->logger<>().log("Hello, world! (%lu.%lus)", val / 1000,
+                                 val % 1000);
     }
 }
 
@@ -132,10 +110,15 @@ int main(void)
     launch_core1([&console, &cobs]() {
         Interrupts::install_systick(128000);
 
+        Interrupts::singleton().set_handler(
+            [&cobs]() { cobs.poll_interrupt(); }, Interrupts::IRQ::DMA1);
+
         uint32_t toggles = 0;
         while (true)
         {
             console.poll();
+            console.poll_interrupt();
+
             cobs.poll();
 
             if (toggles < systick / 500)
@@ -180,7 +163,6 @@ int main(void)
         while (!console.rx.empty())
         {
             {
-                ConsoleUart::RxLock rx_lock;
                 console.rx.pop(elem);
             }
 
@@ -200,7 +182,6 @@ int main(void)
 
         if (!cobs.rx.empty())
         {
-            CobsUart::RxLock rx_lock;
             decoder.dispatch(cobs.rx);
         }
     }
@@ -215,11 +196,8 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
 
     if (stdio)
     {
-        ConsoleUart::TxLock tx_lock;
-
         if (c == '\n')
         {
-            // should push into an intermediate buffer until here
             stdio->tx.push_n("\r\n", 2);
         }
         else
