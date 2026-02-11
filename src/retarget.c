@@ -12,7 +12,7 @@ extern "C"
 {
 #endif
 
-    void _exit(int code)
+    void __attribute__((weak)) _exit(int code)
     {
         (void)code;
 
@@ -31,14 +31,15 @@ extern "C"
         return 0;
     }
 
-    int flush_extra(FILE *file, bool semihosting_enabled)
+    int __attribute__((weak)) flush_extra(FILE *file, bool semihosting_enabled)
     {
         (void)file;
         (void)semihosting_enabled;
         return 0;
     }
 
-    void getc_extra(int *result, FILE *file, bool semihosting_enabled)
+    void __attribute__((weak)) getc_extra(int *result, FILE *file,
+                                          bool semihosting_enabled)
     {
         (void)result;
         (void)file;
