@@ -133,7 +133,12 @@ int main(void)
         }
     });
 
-    receiver.non_struct = [](const std::byte *data, std::size_t len) {
+    App app(register_commands);
+
+    receiver.non_struct = [&app](const std::byte *data, std::size_t len) {
+        // enable once GUI can send custom commands
+        // app.buf.push_n((const char *)data, len);
+
         printf("Custom message: '");
         for (decltype(len) i = 0; i < len; i++)
         {
@@ -157,7 +162,6 @@ int main(void)
         receiver.handle_message<>((const std::byte *)message.data(), len);
     });
 
-    App app(register_commands);
     char elem;
     while (true)
     {
