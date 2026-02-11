@@ -111,13 +111,17 @@ int main(void)
         Interrupts::install_systick(128000);
 
         Interrupts::singleton().set_handler(
-            [&cobs]() { cobs.poll_interrupt(); }, Interrupts::IRQ::DMA1);
+            [&cobs]() {
+                cobs.poll_interrupt();
+                cobs.poll();
+            },
+            Interrupts::IRQ::DMA1);
 
         uint32_t toggles = 0;
         while (true)
         {
-            console.poll();
             console.poll_interrupt();
+            console.poll();
 
             cobs.poll();
 

@@ -125,6 +125,7 @@ class DmaUart
 
     inline void poll(void)
     {
+        /* Check TX. */
         auto count = tx.state.data_available();
         if (count and !tx_pending and !tx_dma->control->get_CTRL_TRIG_BUSY())
         {
@@ -132,6 +133,7 @@ class DmaUart
             tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
         }
 
+        /* Check RX. */
         if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
         {
             // max(1, rx fifo depth)
