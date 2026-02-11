@@ -163,12 +163,12 @@ int main(void)
     {
         app.poll_stdin();
 
+        decoder.dispatch(cobs.rx);
+
         /* Handle input data. */
         while (!console.rx.empty())
         {
-            {
-                console.rx.pop(elem);
-            }
+            console.rx.pop(elem);
 
             if (elem == '\r')
             {
@@ -182,11 +182,6 @@ int main(void)
                 putc(elem, stdout);
                 app.buf.push(elem);
             }
-        }
-
-        if (!cobs.rx.empty())
-        {
-            decoder.dispatch(cobs.rx);
         }
     }
 
