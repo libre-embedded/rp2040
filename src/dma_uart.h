@@ -60,12 +60,25 @@ class DmaUart
         return _num_bits;
     }
 
-    DmaUart(volatile uart *UART = UART0) : tx(), rx(), encoder()
+    DmaUart() : tx(), rx(), tx_dma(nullptr), rx_dma(nullptr), encoder()
+    {
+    }
+
+    void initialize(volatile uart *UART = UART0)
     {
         tx.clear();
         rx.clear();
-        tx_dma = DmaChannels::singleton().get_channel();
-        rx_dma = DmaChannels::singleton().get_channel();
+
+        if (!tx_dma)
+        {
+            tx_dma = DmaChannels::singleton().get_channel();
+        }
+        if (!rx_dma)
+        {
+            rx_dma = DmaChannels::singleton().get_channel();
+        }
+
+        // could check that tx_dma and rx_dma are not null
 
         /* Configure DMA transmit channel. */
         tx_dma->control->set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, true,

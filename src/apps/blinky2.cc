@@ -35,10 +35,8 @@ void do_reset_boot(CommandLine &cli)
     RP2040::reset(true);
 }
 
-using ConsoleUart = RP2040::DmaUart<0, 1>;
-using CobsUart = RP2040::DmaUart<2, 3>;
-static ConsoleUart *stdio = nullptr;
-static CobsUart *cobs_out = nullptr;
+RP2040::DmaUart<0, 1> console;
+RP2040::DmaUart<2, 3> cobs;
 RP2040::StructReceiver receiver;
 
 namespace RP2040
@@ -52,11 +50,7 @@ void do_print(CommandLine &cli)
 
     auto val = RP2040::systick;
     printf("Hello, world! (%lu.%lus)\n", val / 1000, val % 1000);
-    if (cobs_out)
-    {
-        cobs_out->logger<>().log("Hello, world! (%lu.%lus)", val / 1000,
-                                 val % 1000);
-    }
+    cobs.logger<>().log("Hello, world! (%lu.%lus)", val / 1000, val % 1000);
 }
 
 void register_commands(CommandLineApp &app)
@@ -73,13 +67,10 @@ int main(void)
     using namespace RP2040;
     (void)enable_semihosting;
 
-    stdio = nullptr;
     platform_init();
 
-    ConsoleUart console(UART0);
-    stdio = &console;
-    CobsUart cobs(UART1);
-    cobs_out = &cobs;
+    console.initialize(UART0);
+    cobs.initialize(UART1);
 
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
@@ -107,11 +98,11 @@ int main(void)
     /* Set pin to SIO mux and enable via SIO. */
     LedPin::initialize();
 
-    launch_core1([&console, &cobs]() {
+    launch_core1([]() {
         Interrupts::install_systick(128000);
 
         Interrupts::singleton().set_handler(
-            [&cobs]() {
+            []() {
                 cobs.poll_interrupt();
                 cobs.poll();
             },
@@ -136,16 +127,16 @@ int main(void)
     App app(register_commands);
 
     receiver.non_struct = [&app](const std::byte *data, std::size_t len) {
-        // enable once GUI can send custom commands
-        // app.buf.push_n((const char *)data, len);
-
+        /*
         printf("Custom message: '");
         for (decltype(len) i = 0; i < len; i++)
         {
             putc((char)data[i], stdout);
         }
         printf("'.\n");
+        */
 
+        app.buf.push_n((const char *)data, len);
         return len;
     };
 
@@ -197,16 +188,13 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
     (void)file;
     (void)semihosting_enabled;
 
-    if (stdio)
+    if (c == '\n')
     {
-        if (c == '\n')
-        {
-            stdio->tx.push_n("\r\n", 2);
-        }
-        else
-        {
-            stdio->tx.push(c);
-        }
+        console.tx.push_n("\r\n", 2);
+    }
+    else
+    {
+        console.tx.push(c);
     }
 
     return 0;
