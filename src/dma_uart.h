@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coral/buffer/PcBuffer.h"
+#include "coral/buffer/cobs/Encoder.h"
 #include "coral/logging/LogInterface.h"
 #include "dma_channels.h"
 #include "hal-rp2040/generated/structs/uart.h"
@@ -43,8 +44,8 @@ class DmaUart
                     bool encoded = false;
                     while (!encoded)
                     {
-                        encoded =
-                            uart->encoder.encode<TxBuffer, char>(uart->tx);
+                        encoded = uart->encoder.encode<TxBuffer, element_t>(
+                            uart->tx);
                     }
                 }
             }
