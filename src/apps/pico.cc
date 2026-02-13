@@ -53,6 +53,30 @@ inline void core1_loop(Core1::Log &console, uint32_t tick)
     }
 }
 
+void uart0_isr(void)
+{
+    // Core0::Uart::RxLock lock;
+    uint8_t data;
+    while (!UART0->get_UARTFR_RXFE())
+    {
+        data = UART0->get_UARTDR_DATA();
+    }
+    (void)data;
+    UART0->UARTICR = UART0->UARTMIS;
+}
+
+void uart1_isr(void)
+{
+    // Core1::Uart::RxLock lock;
+    uint8_t data;
+    while (!UART1->get_UARTFR_RXFE())
+    {
+        data = UART1->get_UARTDR_DATA();
+    }
+    (void)data;
+    UART1->UARTICR = UART1->UARTMIS;
+}
+
 void core1_run(void)
 {
     /* Install core1 handlers. */
@@ -60,9 +84,13 @@ void core1_run(void)
     Interrupts::singleton().set_handler(
         []() {
             core0.uart.poll_interrupt();
-            core0.uart.poll();
+            // core0.uart.poll();
         },
         Interrupts::IRQ::DMA0);
+
+    Interrupts::singleton().set_handler(uart0_isr, Interrupts::IRQ::UART0);
+    UART0->set_UARTIMSC(false, false, false, false, false, false, false, true,
+                        true, true, true);
 
     auto console = core1.uart.logger();
 
@@ -108,9 +136,13 @@ inline void runtime_init(void)
     Interrupts::singleton().set_handler(
         []() {
             core1.uart.poll_interrupt();
-            core1.uart.poll();
+            // core1.uart.poll();
         },
         Interrupts::IRQ::DMA1);
+
+    Interrupts::singleton().set_handler(uart1_isr, Interrupts::IRQ::UART1);
+    UART1->set_UARTIMSC(false, false, false, false, false, false, false, true,
+                        true, true, true);
 
     launch_core1(core1_run);
 }

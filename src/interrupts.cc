@@ -132,6 +132,10 @@ void sio_proc1_irq(void)
 {
     inst.try_call_handler(Interrupts::IRQ::SIO_PROC1);
 }
+void clocks_irq(void)
+{
+    inst.try_call_handler(Interrupts::IRQ::CLOCKS);
+}
 void spi0_irq(void)
 {
     inst.try_call_handler(Interrupts::IRQ::SPI0);
@@ -190,13 +194,13 @@ void user5_irq(void)
 }
 
 const Interrupts::irq_handler_t irq_handlers[Interrupts::num_irqs] = {
-    timer0_irq,    timer1_irq,    timer2_irq, timer3_irq,   pwm_wrap_irq,
-    usbctrl_irq,   xip_irq,       pio0_0_irq, pio0_1_irq,   pio1_0_irq,
-    pio1_1_irq,    dma0_irq,      dma1_irq,   io_bank0_irq, io_qspi_irq,
-    sio_proc0_irq, sio_proc1_irq, spi0_irq,   spi1_irq,     uart0_irq,
-    uart1_irq,     adc_fifo_irq,  i2c0_irq,   i2c1_irq,     rtc_irq,
-    user0_irq,     user1_irq,     user2_irq,  user3_irq,    user4_irq,
-    user5_irq};
+    timer0_irq,    timer1_irq,    timer2_irq,   timer3_irq,   pwm_wrap_irq,
+    usbctrl_irq,   xip_irq,       pio0_0_irq,   pio0_1_irq,   pio1_0_irq,
+    pio1_1_irq,    dma0_irq,      dma1_irq,     io_bank0_irq, io_qspi_irq,
+    sio_proc0_irq, sio_proc1_irq, clocks_irq,   spi0_irq,     spi1_irq,
+    uart0_irq,     uart1_irq,     adc_fifo_irq, i2c0_irq,     i2c1_irq,
+    rtc_irq,       user0_irq,     user1_irq,    user2_irq,    user3_irq,
+    user4_irq,     user5_irq};
 
 static inline Interrupts::irq_handler_t add_thumb_bit(
     Interrupts::irq_handler_t addr)

@@ -22,7 +22,8 @@ dependencies:
   # - github: {repo: picolibc-semihost, owner: libre-embedded}
   - directory: ../picolibc-semihost
     as_source: true
-  - github: {repo: coral, owner: libre-embedded}
+  # - github: {repo: coral, owner: libre-embedded}
+  - directory: ../coral
     as_source: true
   - directory: ../hal-rp2040
     as_source: true

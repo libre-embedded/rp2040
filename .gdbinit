@@ -12,7 +12,10 @@ load
 
 # Get to main.
 break main
-break hardfault_irq
+# break uart1_isr
+# break hardfault_irq
+# break _start
+# break __libc_init_array
 # break dma1_irq
 # break core1_dma
 # break core0_init

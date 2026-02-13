@@ -41,16 +41,15 @@ class DmaUart
                                Depth - sizeof(T), fmt, args);
             if (n > 0)
             {
-                while (!ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
+                if (ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
                 {
-                    uart->poll();
-                }
-                bool encoded = false;
-                while (!encoded)
-                {
-                    encoded =
-                        uart->encoder.encode<TxBuffer, element_t>(uart->tx);
-                    uart->poll();
+                    bool encoded = false;
+                    while (!encoded)
+                    {
+                        encoded = uart->encoder.encode<TxBuffer, element_t>(
+                            uart->tx);
+                        uart->poll();
+                    }
                 }
             }
         }

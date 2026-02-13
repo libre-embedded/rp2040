@@ -58,7 +58,7 @@ template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
         uart_inst->set_UARTCR(true, false, false, false, true, true, false,
                               false, false, false, false, false);
         uart_inst->set_UARTDMACR(true, true,
-                                 false /* true - need to handle errors */);
+                                 true /* true - need to handle errors */);
 
         /* Pins. */
         if (core)
