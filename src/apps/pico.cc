@@ -51,30 +51,16 @@ inline void core1_loop(Core1::Log &console, uint32_t tick)
     }
 }
 
-inline void app_init(void)
-{
-    LedPin::initialize();
-}
-
-void run(void);
-
-void core1_dma(void)
-{
-    core1.uart.poll_interrupt();
-    core1.uart.poll();
-}
-
-void core0_dma(void)
-{
-    core0.uart.poll_interrupt();
-    core0.uart.poll();
-}
-
 void core1_run(void)
 {
     /* Install core1 handlers. */
     Interrupts::install_systick(128000);
-    Interrupts::singleton().set_handler(core0_dma, Interrupts::IRQ::DMA0);
+    Interrupts::singleton().set_handler(
+        []() {
+            core0.uart.poll_interrupt();
+            core0.uart.poll();
+        },
+        Interrupts::IRQ::DMA0);
 
     auto console = core1.uart.logger();
 
@@ -93,6 +79,11 @@ void core1_run(void)
     }
 }
 
+inline void app_init(void)
+{
+    LedPin::initialize();
+}
+
 inline void runtime_init(void)
 {
     platform_init();
@@ -101,7 +92,12 @@ inline void runtime_init(void)
     app_init();
 
     /* Install core0 handlers. */
-    Interrupts::singleton().set_handler(core1_dma, Interrupts::IRQ::DMA1);
+    Interrupts::singleton().set_handler(
+        []() {
+            core1.uart.poll_interrupt();
+            core1.uart.poll();
+        },
+        Interrupts::IRQ::DMA1);
 
     launch_core1(core1_run);
 }
