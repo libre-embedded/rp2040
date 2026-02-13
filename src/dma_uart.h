@@ -31,6 +31,8 @@ class DmaUart
         {
             /* Custom message header. */
             buf.template write<T, endianness>(0);
+
+            // add interface for log prefix for '0| ' and '1| '
         }
 
         void vlog_impl(const char *fmt, va_list args)
@@ -39,6 +41,17 @@ class DmaUart
                                Depth - sizeof(T), fmt, args);
             if (n > 0)
             {
+                while (!ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
+                {
+                    ;
+                }
+                bool encoded = false;
+                while (!encoded)
+                {
+                    encoded =
+                        uart->encoder.encode<TxBuffer, element_t>(uart->tx);
+                }
+                /*
                 if (ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
                 {
                     bool encoded = false;
@@ -48,6 +61,7 @@ class DmaUart
                             uart->tx);
                     }
                 }
+                */
             }
         }
 

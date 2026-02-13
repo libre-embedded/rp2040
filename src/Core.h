@@ -9,19 +9,31 @@ namespace RP2040
 
 extern volatile uint32_t systick;
 
+using CommandProcessor = Coral::StringCommandProcessor<128>;
+
 template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
 {
   public:
     using Uart = DmaUart<_tx_lock, _rx_lock>;
     using Decoder = Coral::Cobs::MessageDecoder<Uart::Depth, char>;
     using Log = Uart::template Logger<>;
-    using Processor = Coral::StringCommandProcessor<128>;
 
     Core()
         : uart(), receiver(), processor(command_buffer), decoder(),
           command_buffer()
     {
-        // need to test moving things here
+        /* Set up command handling. */
+        receiver.non_struct = [this](const std::byte *data, std::size_t len) {
+            command_buffer.push_n((char *)data, len);
+            processor.poll();
+            return len;
+        };
+
+        /* Connect struct receiver. */
+        decoder.callback = [this](const Decoder::Array &message,
+                                  std::size_t len) {
+            receiver.handle_message<>((const std::byte *)message.data(), len);
+        };
     }
 
     inline uint32_t ticks(void)
@@ -36,23 +48,10 @@ template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
 
     inline void initialize(bool core)
     {
-        /* Set up command handling. */
-        receiver.non_struct = [this](const std::byte *data, std::size_t len) {
-            command_buffer.push_n((char *)data, len);
-            processor.poll();
-            return len;
-        };
-
-        /* Connect struct receiver. */
-        decoder.callback = [this](const Decoder::Array &message,
-                                  std::size_t len) {
-            receiver.handle_message<>((const std::byte *)message.data(), len);
-        };
-
         auto uart_inst = core ? UART1 : UART0;
         uart.initialize(uart_inst);
 
-        // slow down for pi
+        // slow down for pi?
         uart_inst->set_UARTIBRD(2);
         uart_inst->set_UARTFBRD(0);
         uart_inst->set_UARTLCR_H(false, false, false, false, true, 3, false);
@@ -79,11 +78,11 @@ template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
 
     Uart uart;
     StructReceiver receiver;
-    Processor processor;
+    CommandProcessor processor;
 
-  protected:
+    // protected:
     Decoder decoder;
-    Processor::Buffer command_buffer;
+    CommandProcessor::Buffer command_buffer;
 };
 
 } // namespace RP2040

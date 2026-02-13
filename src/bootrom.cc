@@ -1,6 +1,7 @@
 #include "bootrom.h"
 #include "core1.h"
 #include "hal-rp2040/generated/structs/ppb.h"
+#include "hal-rp2040/generated/structs/sio.h"
 #include <stdint.h>
 
 namespace RP2040
@@ -31,13 +32,17 @@ void reset(bool bootloader)
 {
     if (bootloader)
     {
+        // need to test from core1
         rom_reset_usb_boot_fn func =
             (rom_reset_usb_boot_fn)rom_func_lookup(ROM_FUNC_RESET_USB_BOOT);
         func(0, 0);
     }
     else
     {
-        reset_core1();
+        if (!SIO->CPUID)
+        {
+            reset_core1();
+        }
         PPB->set_AIRCR(false, true, 0x05FA);
     }
 

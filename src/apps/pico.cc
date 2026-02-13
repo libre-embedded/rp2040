@@ -15,8 +15,9 @@ using Core1 = Core<2, 3>;
 Core0 core0;
 Core1 core1;
 
-inline void core0_init(Core0::Log &console)
+inline void core0_init(Core0::Log &console, CommandProcessor &commands)
 {
+    (void)commands;
     console.log("1| %d - %s", __LINE__, __func__);
 }
 
@@ -33,8 +34,9 @@ inline void core0_loop(Core0::Log &console, uint32_t tick)
     }
 }
 
-inline void core1_init(Core1::Log &console)
+inline void core1_init(Core1::Log &console, CommandProcessor &commands)
 {
+    (void)commands;
     console.log("1| %d - %s", __LINE__, __func__);
 }
 
@@ -64,7 +66,18 @@ void core1_run(void)
 
     auto console = core1.uart.logger();
 
-    core1_init(console);
+    core1.processor.handler = [&console](const char **words,
+                                         std::size_t count) {
+        console.log("1| %u words", count);
+        for (std::size_t i = 0; i < count; i++)
+        {
+            console.log("1| [%u]%s", i, words[i]);
+        }
+    };
+
+    core1.uart.rx.pop_all();
+
+    core1_init(console, core1.processor);
     uint32_t prev_tick = 0;
     while (true)
     {
@@ -112,12 +125,24 @@ int main(void)
 
     auto console = core0.uart.logger();
 
-    core0_init(console);
+    core0.processor.handler = [&console](const char **words,
+                                         std::size_t count) {
+        console.log("0| %u words", count);
+        for (std::size_t i = 0; i < count; i++)
+        {
+            console.log("0| [%u]%s", i, words[i]);
+        }
+    };
+
+    core0.uart.rx.pop_all();
+
+    core0_init(console, core0.processor);
     uint32_t prev_tick = 0;
     while (true)
     {
         core0.uart.poll();
         core0.poll();
+
         auto tick = core0.ticks();
         if (tick > prev_tick)
         {
