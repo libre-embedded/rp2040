@@ -27,10 +27,42 @@ void systick_irq(void)
     systick += 1;
 }
 
+void nmi_irq(void)
+{
+    while (1)
+    {
+        ;
+    }
+}
+
+void hardfault_irq(void)
+{
+    while (1)
+    {
+        ;
+    }
+}
+
+void svcall_irq(void)
+{
+    while (1)
+    {
+        ;
+    }
+}
+
+void pendsv_irq(void)
+{
+    while (1)
+    {
+        ;
+    }
+}
+
 const Interrupts::irq_handler_t sys_irq_handlers[Interrupts::irq_offset] = {
-    nullptr, nullptr, nullptr, nullptr,    nullptr, nullptr,
-    nullptr, nullptr, nullptr, nullptr,    nullptr, nullptr,
-    nullptr, nullptr, nullptr, systick_irq};
+    nullptr, nullptr, nmi_irq,    hardfault_irq, nullptr, nullptr,
+    nullptr, nullptr, nullptr,    nullptr,       nullptr, nullptr,
+    nullptr, nullptr, pendsv_irq, systick_irq};
 
 void timer0_irq(void)
 {
@@ -224,6 +256,8 @@ Interrupts::Interrupts() : vtable(), handlers(), sys_handlers()
     decltype(PPB->VTOR) vtor_value =
         reinterpret_cast<decltype(PPB->VTOR)>(&vtable);
 
+    PPB->NVIC_ISER = 0;
+
     if (PPB->VTOR != vtor_value)
     {
         const irq_handler_t *existing = (const irq_handler_t *)PPB->VTOR;
@@ -234,9 +268,16 @@ Interrupts::Interrupts() : vtable(), handlers(), sys_handlers()
         PPB->VTOR = vtor_value;
     }
 
+    // lower priority of systick
+
     /* System handlers. */
     systick = 0;
     vtable[std::to_underlying(SYS_IRQ::SYSTICK)] = add_thumb_bit(systick_irq);
+    vtable[std::to_underlying(SYS_IRQ::NMI)] = add_thumb_bit(nmi_irq);
+    vtable[std::to_underlying(SYS_IRQ::HARDFAULT)] =
+        add_thumb_bit(hardfault_irq);
+    vtable[std::to_underlying(SYS_IRQ::SVCALL)] = add_thumb_bit(svcall_irq);
+    vtable[std::to_underlying(SYS_IRQ::PENDSV)] = add_thumb_bit(pendsv_irq);
 }
 
 }; // namespace RP2040

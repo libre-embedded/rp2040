@@ -1,7 +1,5 @@
-#include "coral/buffer/cobs/Decoder.h"
+#include "Core.h"
 #include "core1.h"
-#include "dma_uart.h"
-#include "generated/custom/struct_receiver.h"
 #include "interrupts.h"
 #include "pin.h"
 #include "platform.h"
@@ -12,148 +10,125 @@ namespace RP2040
 
 using LedPin = RP2040::SioPin<25>;
 
-class App
+using Core0 = Core<0, 1>;
+using Core1 = Core<2, 3>;
+Core0 core0;
+Core1 core1;
+
+inline void core0_init(Core0::Log &console)
 {
-  public:
-    App()
-        : core0_uart(), core1_uart(), core0_receiver(), core1_receiver(),
-          core0_decoder(), core1_decoder()
-    {
-        // each core needs a string-command app unique to it
-        // need a structure that has everything for one core, use array
-        // of 2 of them for this class
-        // struct method to "cross strap" with another instance
-        core0_receiver.non_struct = [&](const std::byte *data,
-                                        std::size_t len) {
-            // handle string commands
-            (void)data;
-            return len;
-        };
-        core0_decoder.callback = [&](const Decoder::Array &message,
-                                     std::size_t len) {
-            core0_receiver.handle_message<>((const std::byte *)message.data(),
-                                            len);
-        };
+    console.log("1| %d - %s", __LINE__, __func__);
+}
 
-        core1_receiver.non_struct = [&](const std::byte *data,
-                                        std::size_t len) {
-            // handle string commands
-            (void)data;
-            return len;
-        };
-        core1_decoder.callback = [&](const Decoder::Array &message,
-                                     std::size_t len) {
-            core1_receiver.handle_message<>((const std::byte *)message.data(),
-                                            len);
-        };
+inline void core0_loop(Core0::Log &console, uint32_t tick)
+{
+    if (!(tick % 333))
+    {
+        LedPin::toggle();
     }
 
-    using Core0Uart = DmaUart<0, 1>;
-    using Decoder = Coral::Cobs::MessageDecoder<Core0Uart::Depth, char>;
-    using Core0Logger = Core0Uart::Logger<>;
-    using Core1Uart = DmaUart<2, 3>;
-    using Core1Logger = Core1Uart::Logger<>;
-
-    void run(void)
+    if (!(tick % 500))
     {
-        if (!SIO->CPUID)
+        console.log("0| Hello, world! %lu.%lus", tick / 1000, tick % 1000);
+    }
+}
+
+inline void core1_init(Core1::Log &console)
+{
+    console.log("1| %d - %s", __LINE__, __func__);
+}
+
+inline void core1_loop(Core1::Log &console, uint32_t tick)
+{
+    if (!(tick % 250))
+    {
+        LedPin::toggle();
+    }
+
+    if (!(tick % 750))
+    {
+        console.log("1| Hello, world! %lu.%lus", tick / 1000, tick % 1000);
+    }
+}
+
+inline void app_init(void)
+{
+    LedPin::initialize();
+}
+
+void run(void);
+
+void core1_dma(void)
+{
+    core1.uart.poll_interrupt();
+    core1.uart.poll();
+}
+
+void core0_dma(void)
+{
+    core0.uart.poll_interrupt();
+    core0.uart.poll();
+}
+
+void core1_run(void)
+{
+    /* Install core1 handlers. */
+    Interrupts::install_systick(128000);
+    Interrupts::singleton().set_handler(core0_dma, Interrupts::IRQ::DMA0);
+
+    auto console = core1.uart.logger();
+
+    core1_init(console);
+    uint32_t prev_tick = 0;
+    while (true)
+    {
+        core1.uart.poll();
+        core1.poll();
+        auto tick = core0.ticks();
+        if (tick > prev_tick)
         {
-            runtime_init();
-
-            Interrupts::singleton().set_handler(
-                [&]() {
-                    core1_uart.poll_interrupt();
-                    core1_uart.poll();
-                },
-                Interrupts::IRQ::DMA1);
-
-            auto console = core0_uart.logger();
-
-            core0_init(console);
-            while (true)
-            {
-                core1_uart.poll();
-                core0_decoder.dispatch(core0_uart.rx);
-                core0_loop(console);
-            }
-        }
-        else
-        {
-            Interrupts::install_systick(128000);
-
-            Interrupts::singleton().set_handler(
-                [&]() {
-                    core0_uart.poll_interrupt();
-                    core0_uart.poll();
-                },
-                Interrupts::IRQ::DMA0);
-
-            auto console = core1_uart.logger();
-
-            core1_init(console);
-            while (true)
-            {
-                core0_uart.poll();
-                core1_decoder.dispatch(core1_uart.rx);
-                core1_loop(console);
-            }
+            core1_loop(console, core1.ticks());
+            prev_tick = tick;
         }
     }
+}
 
-  protected:
-    inline void core0_init(Core0Logger &console)
-    {
-        console.log("%d - %s", __LINE__, __func__);
-    }
+inline void runtime_init(void)
+{
+    platform_init();
+    core0.initialize(false);
+    core1.initialize(true);
+    app_init();
 
-    inline void core0_loop(Core0Logger &console)
-    {
-        (void)console;
-    }
+    /* Install core0 handlers. */
+    Interrupts::singleton().set_handler(core1_dma, Interrupts::IRQ::DMA1);
 
-    inline void core1_init(Core1Logger &console)
-    {
-        console.log("%d - %s", __LINE__, __func__);
-    }
-
-    inline void core1_loop(Core1Logger &console)
-    {
-        (void)console;
-    }
-
-    inline void app_init(void)
-    {
-        LedPin::initialize();
-    }
-
-    inline void runtime_init(void)
-    {
-        platform_init();
-
-        core0_uart.initialize(UART0);
-        core1_uart.initialize(UART1);
-
-        // finish configuring uarts
-
-        app_init();
-
-        launch_core1([&]() { run(); });
-    }
-
-    Core0Uart core0_uart;
-    Core1Uart core1_uart;
-    StructReceiver core0_receiver;
-    StructReceiver core1_receiver;
-    Decoder core0_decoder;
-    Decoder core1_decoder;
-};
+    launch_core1(core1_run);
+}
 
 } // namespace RP2040
 
-RP2040::App app;
-
 int main(void)
 {
-    app.run();
+    using namespace RP2040;
+
+    runtime_init();
+
+    auto console = core0.uart.logger();
+
+    core0_init(console);
+    uint32_t prev_tick = 0;
+    while (true)
+    {
+        core0.uart.poll();
+        core0.poll();
+        auto tick = core0.ticks();
+        if (tick > prev_tick)
+        {
+            core0_loop(console, tick);
+            prev_tick = tick;
+        }
+    }
+
     return 0;
 }

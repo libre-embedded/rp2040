@@ -6,7 +6,7 @@ test $TOOLCHAIN
 TARGET=RP2040
 test $TARGET
 
-APP=blinky2
+APP=pico
 test $APP
 
 source ./.env
