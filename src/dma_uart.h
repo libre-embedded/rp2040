@@ -17,10 +17,10 @@ class DmaUart
 {
   public:
     static constexpr auto Depth = 1u << _num_bits;
-    using TxBuffer =
-        Coral::PcBuffer<Depth, element_t, Depth, Spinlock<_tx_lock>>;
-    using RxBuffer =
-        Coral::PcBuffer<Depth, element_t, Depth, Spinlock<_rx_lock>>;
+    using TxLock = Spinlock<_tx_lock>;
+    using RxLock = Spinlock<_rx_lock>;
+    using TxBuffer = Coral::PcBuffer<Depth, element_t, Depth, TxLock>;
+    using RxBuffer = Coral::PcBuffer<Depth, element_t, Depth, RxLock>;
 
     template <std::endian endianness = default_endian,
               std::integral T = struct_id_t>
@@ -43,25 +43,15 @@ class DmaUart
             {
                 while (!ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
                 {
-                    ;
+                    uart->poll();
                 }
                 bool encoded = false;
                 while (!encoded)
                 {
                     encoded =
                         uart->encoder.encode<TxBuffer, element_t>(uart->tx);
+                    uart->poll();
                 }
-                /*
-                if (ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
-                {
-                    bool encoded = false;
-                    while (!encoded)
-                    {
-                        encoded = uart->encoder.encode<TxBuffer, element_t>(
-                            uart->tx);
-                    }
-                }
-                */
             }
         }
 
@@ -134,6 +124,7 @@ class DmaUart
         }
 
         tx_pending = false;
+        rx_pending = false;
     }
 
     TxBuffer tx;
@@ -142,6 +133,7 @@ class DmaUart
     struct DmaChannels::Channel *rx_dma;
     volatile uint32_t *status;
     volatile bool tx_pending;
+    volatile bool rx_pending;
     Coral::Cobs::MessageEncoder encoder;
 
     template <std::endian endianness = default_endian,
@@ -153,20 +145,26 @@ class DmaUart
 
     inline void poll(void)
     {
-        /* Check TX. */
-        auto count = tx.state.data_available();
-        if (count and !tx_pending and !tx_dma->control->get_CTRL_TRIG_BUSY())
+        if (!tx_pending)
         {
-            tx_pending = true;
-            tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
+            TxLock lock;
+            auto count = tx.state.data_available();
+            if (count and !tx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
+                tx_pending = true;
+            }
         }
-
-        /* Check RX. */
-        if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
+        if (!rx_pending)
         {
-            // max(1, rx fifo depth)
-            // could set RXIFLSEL and check fifo interrupt status
-            rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
+            RxLock lock;
+            if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                // max(1, rx fifo depth)
+                // could set RXIFLSEL and check fifo interrupt status
+                rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
+                rx_pending = true;
+            }
         }
     }
 
@@ -175,6 +173,7 @@ class DmaUart
         auto current = *status;
         decltype(current) status_w = 0;
         auto new_tx_pending = tx_pending;
+        auto new_rx_pending = rx_pending;
 
         if (current & tx_dma->mask)
         {
@@ -186,13 +185,14 @@ class DmaUart
         {
             rx.push_n(nullptr, rx_dma->debug->DBG_TCR);
             status_w |= rx_dma->mask;
+            rx_pending = false;
         }
         if (status_w)
         {
             *status = status_w;
+            tx_pending = new_tx_pending;
+            rx_pending = new_rx_pending;
         }
-
-        tx_pending = new_tx_pending;
     }
 };
 
