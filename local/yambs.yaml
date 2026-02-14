@@ -11,6 +11,16 @@ cflag_groups:
 ldflag_groups:
   RP2040: [-Tsrc/link.ld]
 
+common_cflags:
+  # Same as yambs default.
+  - -Wall
+  - -Werror
+  - -Wextra
+  - -Wpedantic
+  - -ffunction-sections
+  # Additions below.
+  - -Wno-address-of-packed-member
+
 variants:
   RP2040:
     prefix: "arm-picolibc-eabi-"

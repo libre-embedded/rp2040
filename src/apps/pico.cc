@@ -1,4 +1,5 @@
 #include "Core.h"
+#include "coral/buffer/MessageBuffer.h"
 #include "core1.h"
 #include "interrupts.h"
 #include "pin.h"
@@ -21,23 +22,53 @@ inline void core0_init(Core0::Log &console, CommandProcessor &commands)
     console.log("1| %d - %s", __LINE__, __func__);
 }
 
+static constexpr auto buf_siz = 64;
+Coral::MessageBuffer<buf_siz, 1> buffer;
+byte_array<buf_siz> raw;
+
 inline void core0_loop(Core0::Log &console, uint32_t tick)
 {
     if (!(tick % 333))
     {
         LedPin::toggle();
+
+        // send cobs decoder stats
     }
 
     if (!(tick % 500))
     {
         console.log("0| Hello, world! %lu.%lus", tick / 1000, tick % 1000);
     }
+
+    if (core0.decoder.stats(&core0.receiver.mcu_decoder.buffer_bytes,
+                            &core0.receiver.mcu_decoder.dropped_bytes,
+                            &core0.receiver.mcu_decoder.message_count))
+    {
+        {
+            auto ctx = buffer.context();
+            ctx.point<default_endian>(&core0.receiver.mcu_decoder);
+        }
+        std::size_t size;
+        buffer.get_message(raw.data(), size);
+        while (!core0.uart.encoder.stage(raw.data(), size))
+        {
+            core0.uart.poll();
+        }
+        bool encoded = false;
+        while (!encoded)
+        {
+            encoded = core0.uart.encoder.encode<Core0::Uart::TxBuffer, char>(
+                core0.uart.tx);
+            core0.uart.poll();
+        }
+    }
 }
 
 inline void core1_init(Core1::Log &console, CommandProcessor &commands)
 {
     (void)commands;
-    console.log("1| %d - %s", __LINE__, __func__);
+    (void)console;
+    // console.log("1| %d - %s", __LINE__, __func__);
 }
 
 inline void core1_loop(Core1::Log &console, uint32_t tick)
@@ -47,10 +78,13 @@ inline void core1_loop(Core1::Log &console, uint32_t tick)
         LedPin::toggle();
     }
 
+    (void)console;
+    /*
     if (!(tick % 750))
     {
         console.log("1| Hello, world! %lu.%lus", tick / 1000, tick % 1000);
     }
+    */
 }
 
 void uart0_isr(void)
@@ -84,7 +118,7 @@ void core1_run(void)
     Interrupts::singleton().set_handler(
         []() {
             core0.uart.poll_interrupt();
-            // core0.uart.poll();
+            core0.uart.poll();
         },
         Interrupts::IRQ::DMA0);
 
@@ -110,7 +144,7 @@ void core1_run(void)
     while (true)
     {
         core1.uart.poll();
-        core1.poll();
+        // core1.poll();
         auto tick = core0.ticks();
         if (tick > prev_tick)
         {
@@ -136,7 +170,7 @@ inline void runtime_init(void)
     Interrupts::singleton().set_handler(
         []() {
             core1.uart.poll_interrupt();
-            // core1.uart.poll();
+            core1.uart.poll();
         },
         Interrupts::IRQ::DMA1);
 
@@ -168,12 +202,30 @@ int main(void)
 
     core0.uart.rx.pop_all();
 
+    /*
+    core0.decoder.callback = [&console](const Core0::Decoder::Array &message,
+                                        std::size_t len) {
+        (void)message;
+        (void)len;
+        console.log("COBS");
+    };
+    */
+
     core0_init(console, core0.processor);
     uint32_t prev_tick = 0;
     while (true)
     {
         core0.uart.poll();
         core0.poll();
+
+        /*
+        while (!core0.uart.rx.empty())
+        {
+            char val;
+            core0.uart.rx.pop(val);
+            console.log("Got char '%c' 0x%0x.", val, (uint8_t)val);
+        }
+        */
 
         auto tick = core0.ticks();
         if (tick > prev_tick)
