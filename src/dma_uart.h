@@ -134,16 +134,19 @@ class DmaUart
 
     inline void poll(void)
     {
-        PollLock lock;
+        if (PollLock::trylock())
+        {
+            auto count = tx.state.data_available();
+            if (count and !tx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
+            }
+            if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
+            }
 
-        auto count = tx.state.data_available();
-        if (count and !tx_dma->control->get_CTRL_TRIG_BUSY())
-        {
-            tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
-        }
-        if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
-        {
-            rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
+            PollLock::release();
         }
     }
 

@@ -12,18 +12,28 @@ class Spinlock : public Coral::ContextLock<Spinlock<lock_num>>
     static_assert(lock_num < sio::SPINLOCKS_length);
 
   public:
+    static inline bool trylock(void)
+    {
+        return SIO->SPINLOCKS[lock_num];
+    }
+
     inline void lock(void)
     {
-        while (!SIO->SPINLOCKS[lock_num])
+        while (!trylock())
         {
             ;
         }
     }
 
-    inline void unlock(void)
+    static inline void release(void)
     {
         __asm volatile("dmb" : : : "memory");
         SIO->SPINLOCKS[lock_num] = 1;
+    }
+
+    inline void unlock(void)
+    {
+        release();
     }
 };
 

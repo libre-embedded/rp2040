@@ -68,7 +68,7 @@ inline void core1_init(Core1::Log &console, CommandProcessor &commands)
 {
     (void)commands;
     (void)console;
-    // console.log("1| %d - %s", __LINE__, __func__);
+    console.log("1| %d - %s", __LINE__, __func__);
 }
 
 inline void core1_loop(Core1::Log &console, uint32_t tick)
@@ -78,13 +78,10 @@ inline void core1_loop(Core1::Log &console, uint32_t tick)
         LedPin::toggle();
     }
 
-    (void)console;
-    /*
     if (!(tick % 750))
     {
         console.log("1| Hello, world! %lu.%lus", tick / 1000, tick % 1000);
     }
-    */
 }
 
 void uart0_isr(void)
@@ -101,7 +98,7 @@ void uart0_isr(void)
 
 void uart1_isr(void)
 {
-    // Core1::Uart::RxLock lock;
+    // Core1::Uart::PollLock lock;
     uint8_t data;
     while (!UART1->get_UARTFR_RXFE())
     {
