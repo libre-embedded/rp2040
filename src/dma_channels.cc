@@ -39,7 +39,7 @@ DmaChannels::DmaChannels()
         channels[i].mask = 1 << i;
         channels[i].control = &DMA->CONTROL[i];
         channels[i].debug = &DMA->DEBUG[i];
-        channels[i].index = 1;
+        channels[i].index = i;
         allocated[i] = false;
     }
 }

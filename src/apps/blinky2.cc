@@ -35,8 +35,8 @@ void do_reset_boot(CommandLine &cli)
     RP2040::reset(true);
 }
 
-RP2040::DmaUart<0, 1> console;
-RP2040::DmaUart<2, 3> cobs;
+RP2040::DmaUart<0, 1, 2> console;
+RP2040::DmaUart<3, 4, 5> cobs;
 RP2040::StructReceiver receiver;
 
 namespace RP2040

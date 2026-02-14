@@ -11,8 +11,8 @@ namespace RP2040
 
 using LedPin = RP2040::SioPin<25>;
 
-using Core0 = Core<0, 1>;
-using Core1 = Core<2, 3>;
+using Core0 = Core<0, 1, 2>;
+using Core1 = Core<3, 4, 5>;
 Core0 core0;
 Core1 core1;
 
@@ -115,12 +115,8 @@ void core1_run(void)
 {
     /* Install core1 handlers. */
     Interrupts::install_systick(128000);
-    Interrupts::singleton().set_handler(
-        []() {
-            core0.uart.poll_interrupt();
-            core0.uart.poll();
-        },
-        Interrupts::IRQ::DMA0);
+    Interrupts::singleton().set_handler([]() { core0.uart.poll_interrupt(); },
+                                        Interrupts::IRQ::DMA0);
 
     Interrupts::singleton().set_handler(uart0_isr, Interrupts::IRQ::UART0);
     UART0->set_UARTIMSC(false, false, false, false, false, false, false, true,
@@ -143,8 +139,7 @@ void core1_run(void)
     uint32_t prev_tick = 0;
     while (true)
     {
-        core1.uart.poll();
-        // core1.poll();
+        core1.poll();
         auto tick = core0.ticks();
         if (tick > prev_tick)
         {
@@ -167,12 +162,8 @@ inline void runtime_init(void)
     app_init();
 
     /* Install core0 handlers. */
-    Interrupts::singleton().set_handler(
-        []() {
-            core1.uart.poll_interrupt();
-            core1.uart.poll();
-        },
-        Interrupts::IRQ::DMA1);
+    Interrupts::singleton().set_handler([]() { core1.uart.poll_interrupt(); },
+                                        Interrupts::IRQ::DMA1);
 
     Interrupts::singleton().set_handler(uart1_isr, Interrupts::IRQ::UART1);
     UART1->set_UARTIMSC(false, false, false, false, false, false, false, true,
@@ -202,30 +193,11 @@ int main(void)
 
     core0.uart.rx.pop_all();
 
-    /*
-    core0.decoder.callback = [&console](const Core0::Decoder::Array &message,
-                                        std::size_t len) {
-        (void)message;
-        (void)len;
-        console.log("COBS");
-    };
-    */
-
     core0_init(console, core0.processor);
     uint32_t prev_tick = 0;
     while (true)
     {
-        core0.uart.poll();
         core0.poll();
-
-        /*
-        while (!core0.uart.rx.empty())
-        {
-            char val;
-            core0.uart.rx.pop(val);
-            console.log("Got char '%c' 0x%0x.", val, (uint8_t)val);
-        }
-        */
 
         auto tick = core0.ticks();
         if (tick > prev_tick)

@@ -11,10 +11,10 @@ extern volatile uint32_t systick;
 
 using CommandProcessor = Coral::StringCommandProcessor<128>;
 
-template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
+template <uint8_t _tx_lock, uint8_t _rx_lock, uint8_t _poll_lock> class Core
 {
   public:
-    using Uart = DmaUart<_tx_lock, _rx_lock>;
+    using Uart = DmaUart<_tx_lock, _rx_lock, _poll_lock>;
     using Decoder = Coral::Cobs::MessageDecoder<Uart::Depth, char>;
     using Log = Uart::template Logger<>;
 
@@ -22,23 +22,6 @@ template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
         : uart(), receiver(), processor(command_buffer), decoder(),
           command_buffer()
     {
-    }
-
-    inline uint32_t ticks(void)
-    {
-        return systick;
-    }
-
-    inline void poll(void)
-    {
-        decoder.dispatch(uart.rx);
-    }
-
-    inline void initialize(bool core)
-    {
-        auto uart_inst = core ? UART1 : UART0;
-        uart.initialize(uart_inst);
-
         /* Set up command handling. */
         receiver.non_struct = [this](const std::byte *data, std::size_t len) {
             command_buffer.push_n((char *)data, len);
@@ -51,6 +34,23 @@ template <uint8_t _tx_lock, uint8_t _rx_lock> class Core
                                   std::size_t len) {
             receiver.handle_message<>((const std::byte *)message.data(), len);
         };
+    }
+
+    inline uint32_t ticks(void)
+    {
+        return systick;
+    }
+
+    inline void poll(void)
+    {
+        uart.poll();
+        decoder.dispatch(uart.rx);
+    }
+
+    inline void initialize(bool core)
+    {
+        auto uart_inst = core ? UART1 : UART0;
+        uart.initialize(uart_inst);
 
         // slow down for pi?
         uart_inst->set_UARTIBRD(2);
