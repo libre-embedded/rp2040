@@ -15,6 +15,16 @@ extern volatile uint32_t systick;
 Core<0> core0;
 Core<1> core1;
 
+inline void echo1(void)
+{
+    while (!core1.uart.rx.empty())
+    {
+        char val;
+        core1.uart.rx.pop(val);
+        core1.uart.tx.push(val);
+    }
+}
+
 void core1_run(void)
 {
     Interrupts::install_systick(128000);
@@ -24,6 +34,9 @@ void core1_run(void)
     uint32_t prev_tick = 0;
     while (true)
     {
+        core1.uart.poll();
+        echo1();
+
         if (systick > prev_tick)
         {
             if (!(systick % 333))
@@ -46,7 +59,7 @@ void initialize(void)
     launch_core1(core1_run);
 }
 
-inline void echo(void)
+inline void echo0(void)
 {
     while (!core0.uart.rx.empty())
     {
@@ -70,8 +83,7 @@ int main(void)
     while (true)
     {
         core0.uart.poll();
-
-        echo();
+        echo0();
 
         if (systick > prev_tick)
         {
