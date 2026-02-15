@@ -31,8 +31,7 @@ void core1_run(void)
         if (toggler.poll(tick))
         {
             LedPin::toggle();
-            core.uart.log("%llu.%06llu", toggler.current / 1000000,
-                          toggler.current % 1000000);
+            core.uart.log("%llu", toggler.current);
         }
         // poll more things
     }
@@ -69,8 +68,7 @@ int main(void)
         if (toggler.poll(tick))
         {
             LedPin::toggle();
-            core.uart.log("%llu.%06llu", toggler.current / 1000000,
-                          toggler.current % 1000000);
+            core.uart.log("%llu", toggler.current);
         }
         // poll more things
     }
