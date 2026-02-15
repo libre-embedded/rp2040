@@ -1,5 +1,7 @@
 #include "Core2.h"
 #include "core1.h"
+#include "hal-rp2040/generated/structs/timer.h"
+#include "hal-rp2040/generated/structs/watchdog.h"
 #include "macros.h"
 #include "pin.h"
 #include "platform.h"
@@ -32,8 +34,10 @@ void core1_run(void)
             if (!(systick % 333))
             {
                 LedPin::toggle();
+                /*
                 core.uart.log("Hello, world! %lu.%03lus", systick / 1000,
                               systick % 1000);
+                              */
             }
             prev_tick = systick;
         }
@@ -71,8 +75,9 @@ int main(void)
             if (!(systick % 500))
             {
                 LedPin::toggle();
-                core.uart.log("Hello, world! %lu.%03lus", systick / 1000,
-                              systick % 1000);
+                auto val = TIMER->TIMERAWL;
+                core.uart.log("\t%lu.%06lu\t|\t%lu.%03lu", val / 1000000,
+                              val % 1000000, systick / 1000, systick % 1000);
             }
             prev_tick = systick;
         }

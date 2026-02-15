@@ -36,6 +36,8 @@ template <uint8_t _core> struct Core
 
         /* wip */
         processor.handler = [this](const char **words, std::size_t count) {
+            // check for 'r' and 'rb'
+
             uart.log("%u words", count);
             for (std::size_t i = 0; i < count; i++)
             {

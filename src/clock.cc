@@ -1,6 +1,7 @@
 #include "clock.h"
 #include "hal-rp2040/generated/structs/clocks.h"
 #include "hal-rp2040/generated/structs/pll_sys.h"
+#include "hal-rp2040/generated/structs/watchdog.h"
 #include "hal-rp2040/generated/structs/xosc.h"
 #include "macros.h"
 #include <utility>
@@ -33,6 +34,10 @@ void clock_init(void)
     {
         ;
     }
+
+    /* Start 1us timer tick. */
+    WATCHDOG->set_TICK_CYCLES(12);
+    BOUNCE(timer);
 
     /* Ensure system clock is using reference clock. */
     CLOCKS->clear_CLK_SYS_CTRL_SRC();

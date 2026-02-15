@@ -130,11 +130,10 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         log_buffer.reset();
 
         /* Custom message header. */
-        // clean this up
-        log_buffer.template write<struct_id_t, default_endian>(0);
-        log_buffer.template write<uint8_t, default_endian>(48 + _core);
-        log_buffer.template write<char, default_endian>('|');
-        log_buffer.template write<char, default_endian>(' ');
+        log_buffer.template write<default_endian>(struct_id_t());
+        log_buffer.template write<default_endian, uint8_t>(48 + _core);
+        log_buffer.template write<default_endian>('|');
+        log_buffer.template write<default_endian>(' ');
 
         auto &interrupts = Interrupts::singleton();
 

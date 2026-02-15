@@ -31,7 +31,7 @@ class DmaUart
         Logger(DmaUart *_uart) : buf(), uart(_uart)
         {
             /* Custom message header. */
-            buf.template write<T, endianness>(0);
+            buf.template write<endianness>(T());
 
             // add interface for log prefix for '0| ' and '1| '
         }
