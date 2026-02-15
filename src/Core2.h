@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CobsUart.h"
+#include "bootrom.h"
 #include "coral/cli/StringCommandProcessor.h"
 #include "core1.h"
 #include "generated/custom/struct_receiver.h"
@@ -34,14 +35,22 @@ template <uint8_t _core> struct Core
             receiver.handle_message<>((const std::byte *)message.data(), len);
         };
 
-        /* wip */
         processor.handler = [this](const char **words, std::size_t count) {
-            // check for 'r' and 'rb'
-
-            uart.log("%u words", count);
-            for (std::size_t i = 0; i < count; i++)
+            if (!strcmp(words[0], "reset"))
             {
-                uart.log("[%u]%s", i, words[i]);
+                reset(false);
+            }
+            else if (!strcmp(words[0], "bootloader"))
+            {
+                reset(true);
+            }
+            else
+            {
+                uart.log("%u words", count);
+                for (std::size_t i = 0; i < count; i++)
+                {
+                    uart.log("[%u]%s", i, words[i]);
+                }
             }
         };
     }
