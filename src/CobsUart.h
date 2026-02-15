@@ -90,13 +90,16 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         }
     }
 
+    inline void poll_tx(void)
+    {
+        typename TxDma::Lock lock;
+        poll_tx_raw();
+    }
+
     inline void poll(void)
     {
         /* Check Transmit. */
-        {
-            typename TxDma::Lock lock;
-            poll_tx_raw();
-        }
+        poll_tx();
 
         /* Check receive. */
         {
@@ -190,7 +193,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
                 while (!encoded)
                 {
                     encoded = encoder.encode(tx);
-                    poll();
+                    poll_tx();
                 }
             }
         }
