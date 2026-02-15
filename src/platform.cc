@@ -22,6 +22,8 @@ void platform_init(void)
     }
 
     BOUNCE(dma);
+    BOUNCE(uart0);
+    BOUNCE(uart1);
 }
 
 } // namespace RP2040

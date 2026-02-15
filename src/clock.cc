@@ -1,13 +1,27 @@
 #include "clock.h"
 #include "hal-rp2040/generated/structs/clocks.h"
 #include "hal-rp2040/generated/structs/pll_sys.h"
+#include "hal-rp2040/generated/structs/timer.h"
 #include "hal-rp2040/generated/structs/watchdog.h"
 #include "hal-rp2040/generated/structs/xosc.h"
 #include "macros.h"
+#include "spinlock.h"
 #include <utility>
 
 namespace RP2040
 {
+
+us_tick_t microseconds(void)
+{
+    uint32_t lo;
+    uint32_t hi;
+    {
+        Spinlock<0> lock;
+        lo = TIMER->TIMELR;
+        hi = TIMER->TIMEHR;
+    }
+    return ((us_tick_t)hi << 32u) | lo;
+}
 
 static void enable_xosc(void)
 {

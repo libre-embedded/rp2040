@@ -139,7 +139,6 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
 
         if (_core)
         {
-            BOUNCE(uart1);
             IO_BANK0->set_GPIO4_CTRL_FUNCSEL(
                 IO_BANK_GPIO4_CTRL_FUNCSEL::uart1_tx);
             IO_BANK0->set_GPIO5_CTRL_FUNCSEL(
@@ -149,7 +148,6 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         }
         else
         {
-            BOUNCE(uart0);
             IO_BANK0->set_GPIO0_CTRL_FUNCSEL(
                 IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
             IO_BANK0->set_GPIO1_CTRL_FUNCSEL(

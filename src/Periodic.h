@@ -1,6 +1,6 @@
 #pragma once
 
-#include "hal-rp2040/generated/structs/timer.h"
+#include "clock.h"
 
 namespace RP2040
 {
@@ -9,33 +9,17 @@ using us_tick_t = uint64_t;
 
 template <uint32_t count_us> struct Periodic
 {
-    static inline us_tick_t microseconds(void)
+    Periodic(us_tick_t tick)
     {
-        uint32_t hi = TIMER->TIMERAWH;
-        uint32_t lo;
-        do
-        {
-            lo = TIMER->TIMERAWL;
-            uint32_t next_hi = TIMER->TIMERAWH;
-            if (hi == next_hi)
-                break;
-            hi = next_hi;
-        } while (true);
-        return ((us_tick_t)hi << 32u) | lo;
+        current = tick;
     }
 
-    Periodic()
+    inline bool poll(us_tick_t tick)
     {
-        current = microseconds();
-    }
-
-    inline bool poll(void)
-    {
-        auto curr = microseconds();
-        auto result = curr >= current + count_us;
+        auto result = tick >= current + count_us;
         if (result)
         {
-            current = curr;
+            current = tick;
         }
         return result;
     }

@@ -20,18 +20,21 @@ void core1_run(void)
     auto &core = core1;
     core.initialize();
 
-    auto toggler = Millis<333>();
+    auto tick = microseconds();
+    auto toggler = Millis<333>(tick);
 
     while (true)
     {
         core.uart.poll();
 
-        if (toggler.poll())
+        tick = microseconds();
+        if (toggler.poll(tick))
         {
             LedPin::toggle();
             core.uart.log("%llu.%06llu", toggler.current / 1000000,
                           toggler.current % 1000000);
         }
+        // poll more things
     }
 }
 
@@ -55,17 +58,20 @@ int main(void)
     auto &core = core0;
     core.initialize();
 
-    auto toggler = Millis<500>();
+    auto tick = microseconds();
+    auto toggler = Millis<500>(tick);
 
     while (true)
     {
         core.uart.poll();
 
-        if (toggler.poll())
+        tick = microseconds();
+        if (toggler.poll(tick))
         {
             LedPin::toggle();
             core.uart.log("%llu.%06llu", toggler.current / 1000000,
                           toggler.current % 1000000);
         }
+        // poll more things
     }
 }
