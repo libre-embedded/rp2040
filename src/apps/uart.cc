@@ -18,18 +18,22 @@ void core1_run(void)
 {
     Interrupts::install_systick(128000);
 
-    core1.initialize();
+    auto &core = core1;
+
+    core.initialize();
 
     uint32_t prev_tick = 0;
     while (true)
     {
-        core1.uart.poll();
+        core.uart.poll();
 
         if (systick > prev_tick)
         {
             if (!(systick % 333))
             {
                 LedPin::toggle();
+                core.uart.log("Hello, world! %lu.%03lus", systick / 1000,
+                              systick % 1000);
             }
             prev_tick = systick;
         }
@@ -53,19 +57,22 @@ int main(void)
 
     initialize();
 
-    core0.initialize();
+    auto &core = core0;
+
+    core.initialize();
 
     uint32_t prev_tick = 0;
     while (true)
     {
-        core0.uart.poll();
+        core.uart.poll();
 
         if (systick > prev_tick)
         {
             if (!(systick % 500))
             {
                 LedPin::toggle();
-                core0.uart.log("Hello, world! %lu", systick);
+                core.uart.log("Hello, world! %lu.%03lus", systick / 1000,
+                              systick % 1000);
             }
             prev_tick = systick;
         }
