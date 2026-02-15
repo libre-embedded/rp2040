@@ -143,7 +143,7 @@ template <uint8_t _core> struct CobsUart
 
         // configure baud
         auto *instance = _core ? UART1 : UART0;
-        instance->set_UARTIBRD(2);
+        instance->set_UARTIBRD(4); // 2 - 4mbaud
         instance->set_UARTFBRD(0);
         instance->set_UARTLCR_H(false, false, false, false, true, 3, false);
         instance->set_UARTCR(true, false, false, false, true, true, false,
