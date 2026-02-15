@@ -11,18 +11,16 @@
 namespace RP2040
 {
 
-static us_tick_t cached_tick;
-
 us_tick_t microseconds(void)
 {
-    if (TickLock::trylock())
+    uint32_t lo;
+    uint32_t hi;
     {
-        uint32_t lo = TIMER->TIMELR;
-        uint32_t hi = TIMER->TIMEHR;
-        cached_tick = ((us_tick_t)hi << 32u) | lo;
-        TickLock::release();
+        TickLock lock;
+        lo = TIMER->TIMELR;
+        hi = TIMER->TIMEHR;
     }
-    return cached_tick;
+    return ((us_tick_t)hi << 32u) | lo;
 }
 
 static void enable_xosc(void)
