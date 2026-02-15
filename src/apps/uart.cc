@@ -10,53 +10,12 @@ namespace RP2040
 
 using LedPin = SioPin<25>;
 
-Core<0> core0;
-Core<1> core1;
+/* Store in separate banks. */
+alignas(65536) Core<0> core0;
+alignas(65536) Core<1> core1;
 
-void core1_run(void)
+template <uint32_t millis, uint8_t _core> void toggler_run(Core<_core> &core)
 {
-    /* Use timer's timebase now. */
-    // Interrupts::install_systick(128000);
-
-    auto &core = core1;
-    core.initialize();
-
-    auto tick = microseconds();
-    auto toggler = Millis<333>(tick);
-
-    while (true)
-    {
-        core.uart.poll();
-
-        tick = microseconds();
-        if (toggler.poll(tick))
-        {
-            LedPin::toggle();
-            core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
-                          (uint32_t)(tick % 1000000));
-        }
-        // poll more things
-    }
-}
-
-void initialize(void)
-{
-    platform_init();
-
-    LedPin::initialize();
-
-    launch_core1(core1_run);
-}
-
-}; // namespace RP2040
-
-int main(void)
-{
-    using namespace RP2040;
-
-    initialize();
-
-    auto &core = core0;
     core.initialize();
 
     auto tick = microseconds();
@@ -73,6 +32,30 @@ int main(void)
             core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
                           (uint32_t)(tick % 1000000));
         }
-        // poll more things
     }
+}
+
+void core1_run(void)
+{
+    /* Use timer's timebase now. */
+    // Interrupts::install_systick(128000);
+
+    toggler_run<333>(core1);
+}
+
+}; // namespace RP2040
+
+int main(void)
+{
+    using namespace RP2040;
+
+    platform_init();
+
+    LedPin::initialize();
+
+    launch_core1(core1_run);
+
+    toggler_run<500>(core0);
+
+    return 0;
 }
