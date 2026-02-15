@@ -1,7 +1,6 @@
 #include "Core2.h"
+#include "Periodic.h"
 #include "core1.h"
-#include "hal-rp2040/generated/structs/timer.h"
-#include "hal-rp2040/generated/structs/watchdog.h"
 #include "macros.h"
 #include "pin.h"
 #include "platform.h"
@@ -11,35 +10,27 @@ namespace RP2040
 
 using LedPin = SioPin<25>;
 
-extern volatile uint32_t systick;
-
 Core<0> core0;
 Core<1> core1;
 
 void core1_run(void)
 {
-    Interrupts::install_systick(128000);
+    // Interrupts::install_systick(128000);
 
     auto &core = core1;
-
     core.initialize();
 
-    uint32_t prev_tick = 0;
+    auto toggler = Millis<333>();
+
     while (true)
     {
         core.uart.poll();
 
-        if (systick > prev_tick)
+        if (toggler.poll())
         {
-            if (!(systick % 333))
-            {
-                LedPin::toggle();
-                /*
-                core.uart.log("Hello, world! %lu.%03lus", systick / 1000,
-                              systick % 1000);
-                              */
-            }
-            prev_tick = systick;
+            LedPin::toggle();
+            core.uart.log("%llu.%06llu", toggler.current / 1000000,
+                          toggler.current % 1000000);
         }
     }
 }
@@ -62,24 +53,19 @@ int main(void)
     initialize();
 
     auto &core = core0;
-
     core.initialize();
 
-    uint32_t prev_tick = 0;
+    auto toggler = Millis<500>();
+
     while (true)
     {
         core.uart.poll();
 
-        if (systick > prev_tick)
+        if (toggler.poll())
         {
-            if (!(systick % 500))
-            {
-                LedPin::toggle();
-                auto val = TIMER->TIMERAWL;
-                core.uart.log("\t%lu.%06lu\t|\t%lu.%03lu", val / 1000000,
-                              val % 1000000, systick / 1000, systick % 1000);
-            }
-            prev_tick = systick;
+            LedPin::toggle();
+            core.uart.log("%llu.%06llu", toggler.current / 1000000,
+                          toggler.current % 1000000);
         }
     }
 }
