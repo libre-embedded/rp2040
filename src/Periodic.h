@@ -11,17 +11,11 @@ template <uint32_t count_us> struct Periodic
 {
     static inline us_tick_t microseconds(void)
     {
-        // Need to make sure that the upper 32 bits of the timer
-        // don't change, so read that first
         uint32_t hi = TIMER->TIMERAWH;
         uint32_t lo;
         do
         {
-            // Read the lower 32 bits
             lo = TIMER->TIMERAWL;
-            // Now read the upper 32 bits again and
-            // check that it hasn't incremented. If it has loop around
-            // and read the lower 32 bits again to get an accurate value
             uint32_t next_hi = TIMER->TIMERAWH;
             if (hi == next_hi)
                 break;
