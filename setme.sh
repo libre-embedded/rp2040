@@ -6,7 +6,7 @@ test $TOOLCHAIN
 TARGET=RP2040
 test $TARGET
 
-APP=pico
+APP=uart
 test $APP
 
 source ./.env
