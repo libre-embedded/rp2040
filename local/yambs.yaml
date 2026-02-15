@@ -20,6 +20,7 @@ common_cflags:
   - -ffunction-sections
   # Additions below.
   - -Wno-address-of-packed-member
+  - -Wno-pragma-once-outside-header  # for editing
 
 variants:
   RP2040:

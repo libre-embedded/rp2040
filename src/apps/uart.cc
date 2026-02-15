@@ -19,6 +19,8 @@ void core1_run(void)
 {
     Interrupts::install_systick(128000);
 
+    core1.initialize();
+
     uint32_t prev_tick = 0;
     while (true)
     {
@@ -31,25 +33,6 @@ void core1_run(void)
             prev_tick = systick;
         }
     }
-}
-
-static inline void uart_isr(volatile uart *instance)
-{
-    uint8_t data;
-    while (!instance->get_UARTFR_RXFE())
-    {
-        data = instance->get_UARTDR_DATA();
-    }
-    (void)data;
-    instance->UARTICR = instance->UARTMIS;
-}
-void uart0_isr(void)
-{
-    uart_isr(UART0);
-}
-void uart1_isr(void)
-{
-    uart_isr(UART1);
 }
 
 // using CommandProcessor = Coral::StringCommandProcessor<128>;
@@ -81,16 +64,7 @@ int main(void)
 
     initialize();
 
-    auto &interrupts = Interrupts::singleton();
-
-    /*
-    interrupts.set_handler(_core ? uart1_isr : uart0_isr,
-                           _core ? Interrupts::IRQ::UART1
-                                 : Interrupts::IRQ::UART0);
-                                 */
-    interrupts.set_handler(uart0_isr, Interrupts::IRQ::UART0);
-
-    core0.uart.initialize();
+    core0.initialize();
 
     uint32_t prev_tick = 0;
     while (true)
