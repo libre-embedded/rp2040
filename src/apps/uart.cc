@@ -19,7 +19,7 @@ template <uint32_t millis, uint8_t _core> void toggler_run(Core<_core> &core)
     core.initialize();
 
     auto tick = microseconds();
-    auto toggler = Millis<500>(tick);
+    auto toggler = Millis<millis>(tick);
 
     while (true)
     {
