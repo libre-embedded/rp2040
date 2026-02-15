@@ -2,6 +2,8 @@
 
 #include "DmaChannel.h"
 #include "coral/buffer/cobs/Decoder.h"
+#include "coral/buffer/cobs/Encoder.h"
+#include "coral/logging/LogInterface.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
 #include "interrupts.h"
 #include "macros.h"
@@ -9,7 +11,8 @@
 namespace RP2040
 {
 
-template <uint8_t _core> struct CobsUart
+template <uint8_t _core>
+struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
 {
     static constexpr uint8_t dma_channel_offset =
         (num_dma_channels / 2) * _core;
@@ -18,12 +21,15 @@ template <uint8_t _core> struct CobsUart
     using RxDma = DmaChannel<dma_channel_offset + 1, _core>;
     using TxBuffer = TxDma::template Buffer<>;
     using RxBuffer = RxDma::template Buffer<>;
+    using LogBuffer = Coral::CircularBuffer<TxBuffer::Depth, char>;
 
     using Decoder = Coral::Cobs::MessageDecoder<RxBuffer::Depth, char>;
 
     TxBuffer tx;
     RxBuffer rx;
     Decoder decoder;
+    Coral::Cobs::MessageEncoder encoder;
+    LogBuffer log_buffer;
 
     static inline volatile uint32_t *dma_status(void)
         requires(_core == 0)
@@ -98,7 +104,7 @@ template <uint8_t _core> struct CobsUart
             poll_rx_raw();
         }
 
-        // decoder.dispatch(rx);
+        decoder.dispatch(rx);
     }
 
     static inline void uart_isr(volatile uart *instance)
@@ -112,8 +118,21 @@ template <uint8_t _core> struct CobsUart
         instance->UARTICR = instance->UARTMIS;
     }
 
+    static constexpr std::size_t prefix_length = sizeof(struct_id_t) + 3;
+
     inline void initialize(void)
     {
+        tx.clear();
+        rx.clear();
+        log_buffer.reset();
+
+        /* Custom message header. */
+        // clean this up
+        log_buffer.template write<struct_id_t, default_endian>(0);
+        log_buffer.template write<uint8_t, default_endian>(48 + _core);
+        log_buffer.template write<char, default_endian>('|');
+        log_buffer.template write<char, default_endian>(' ');
+
         auto &interrupts = Interrupts::singleton();
 
         if (_core)
@@ -157,6 +176,24 @@ template <uint8_t _core> struct CobsUart
 
         TxDma::enable_interrupt();
         RxDma::enable_interrupt();
+    }
+
+    void vlog_impl(const char *fmt, va_list args)
+    {
+        auto n = vsnprintf((char *)(log_buffer.head() + prefix_length),
+                           LogBuffer::Depth - prefix_length, fmt, args);
+        if (n > 0)
+        {
+            if (ToBool(encoder.stage(log_buffer.head(), n + prefix_length)))
+            {
+                bool encoded = false;
+                while (!encoded)
+                {
+                    encoded = encoder.encode(tx);
+                    poll();
+                }
+            }
+        }
     }
 };
 
