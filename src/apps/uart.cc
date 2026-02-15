@@ -15,6 +15,7 @@ Core<1> core1;
 
 void core1_run(void)
 {
+    /* Use timer's timebase now. */
     // Interrupts::install_systick(128000);
 
     auto &core = core1;
@@ -31,7 +32,8 @@ void core1_run(void)
         if (toggler.poll(tick))
         {
             LedPin::toggle();
-            core.uart.log("%llu", toggler.current);
+            core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
+                          (uint32_t)(tick % 1000000));
         }
         // poll more things
     }
@@ -68,7 +70,8 @@ int main(void)
         if (toggler.poll(tick))
         {
             LedPin::toggle();
-            core.uart.log("%llu", toggler.current);
+            core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
+                          (uint32_t)(tick % 1000000));
         }
         // poll more things
     }

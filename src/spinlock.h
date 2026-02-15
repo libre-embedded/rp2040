@@ -37,4 +37,7 @@ class Spinlock : public Coral::ContextLock<Spinlock<lock_num>>
     }
 };
 
+/* System allocations. */
+using TickLock = Spinlock<0>;
+
 } // namespace RP2040

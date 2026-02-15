@@ -7,7 +7,6 @@
 #include "hal-rp2040/generated/structs/io_bank.h"
 #include "interrupts.h"
 #include "macros.h"
-#include "spinlock.h"
 
 namespace RP2040
 {
@@ -181,12 +180,8 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
 
     void vlog_impl(const char *fmt, va_list args)
     {
-        int n;
-        {
-            Spinlock<1> lock;
-            n = vsnprintf((char *)(log_buffer.head() + prefix_length),
-                          LogBuffer::Depth - prefix_length, fmt, args);
-        }
+        auto n = vsnprintf((char *)(log_buffer.head() + prefix_length),
+                           LogBuffer::Depth - prefix_length, fmt, args);
         if (n > 0)
         {
             if (ToBool(encoder.stage(log_buffer.head(), n + prefix_length)))
