@@ -9,11 +9,6 @@ using us_tick_t = uint64_t;
 
 template <uint32_t count_us> struct Periodic
 {
-    Periodic(us_tick_t tick)
-    {
-        current = tick;
-    }
-
     inline bool poll(us_tick_t tick)
     {
         auto result = tick >= current + count_us;

@@ -2,12 +2,29 @@
 
 #include "CobsUart.h"
 #include "bootrom.h"
+#include "clock.h"
 #include "coral/cli/StringCommandProcessor.h"
 #include "core1.h"
 #include "generated/custom/struct_receiver.h"
 
 namespace RP2040
 {
+
+template <uint8_t _core> struct Core;
+Core<0> &get_core0(void);
+Core<1> &get_core1(void);
+template <uint8_t core>
+Core<core> &get_core(void)
+    requires(core == 0)
+{
+    return get_core0();
+}
+template <uint8_t core>
+Core<core> &get_core(void)
+    requires(core == 1)
+{
+    return get_core1();
+}
 
 template <uint8_t _core> struct Core
 {
@@ -17,6 +34,32 @@ template <uint8_t _core> struct Core
     Core() : processor(command_buffer)
     {
     }
+
+    template <class T> class App
+    {
+      public:
+        App()
+        {
+            auto &core = get_core<_core>();
+            core.initialize();
+
+            /* App initialization. */
+            auto tick = microseconds();
+            static_cast<T *>(this)->initialize(tick, core);
+            auto delta = microseconds() - tick;
+            core.uart.log("initialization: %lu.%06lus",
+                          (uint32_t)(delta / 1000000),
+                          (uint32_t)(delta % 1000000));
+
+            /* App loop. */
+            while (true)
+            {
+                core.uart.poll();
+                tick = microseconds();
+                static_cast<T *>(this)->loop(tick, core);
+            }
+        }
+    };
 
     inline void initialize(void)
     {
