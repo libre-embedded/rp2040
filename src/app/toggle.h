@@ -16,11 +16,10 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
     inline void initialize(us_tick_t tick, Core<_core> &core)
     {
         toggler.current = tick;
-
+        logger.current = tick;
         TogglePin::initialize();
 
-        core.uart.log("app init %lu.%06lus", (uint32_t)(tick / 1000000),
-                      (uint32_t)(tick % 1000000));
+        (void)core;
     }
 
     inline void loop(us_tick_t tick, Core<_core> &core)
@@ -28,12 +27,16 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
         if (toggler.poll(tick))
         {
             TogglePin::toggle();
+        }
+        if (logger.poll(tick))
+        {
             core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
                           (uint32_t)(tick % 1000000));
         }
     }
 
     Millis<millis> toggler;
+    Millis<millis * 10> logger;
 };
 
 } // namespace RP2040

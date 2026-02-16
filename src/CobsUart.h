@@ -96,6 +96,14 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         poll_tx_raw();
     }
 
+    inline void flush_tx(void)
+    {
+        while (!tx.empty())
+        {
+            poll_tx();
+        }
+    }
+
     inline void poll(void)
     {
         /* Check Transmit. */
