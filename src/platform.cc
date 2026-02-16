@@ -20,6 +20,10 @@ void platform_init(void)
     {
         SIO->SPINLOCKS[i] = 1;
     }
+
+    BOUNCE(dma);
+    BOUNCE(uart0);
+    BOUNCE(uart1);
 }
 
 } // namespace RP2040

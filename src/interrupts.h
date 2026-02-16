@@ -48,6 +48,7 @@ class Interrupts
         IO_QSPI = 14,
         SIO_PROC0 = 15,
         SIO_PROC1 = 16,
+        CLOCKS = 17,
         SPI0 = 18,
         SPI1 = 19,
         UART0 = 20,

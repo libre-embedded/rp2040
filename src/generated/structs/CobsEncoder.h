@@ -117,19 +117,6 @@ struct [[gnu::packed]] CobsEncoder
 static_assert(sizeof(CobsEncoder) == CobsEncoder::size);
 static_assert(ifgen_struct<CobsEncoder>);
 
-/* Stream interfaces. */
-inline byte_istream &operator>>(byte_istream &stream, CobsEncoder &instance)
-{
-    stream.read(instance.raw()->data(), CobsEncoder::size);
-    return stream;
-}
-inline byte_ostream &operator<<(byte_ostream &stream,
-                                const CobsEncoder &instance)
-{
-    stream.write(instance.raw_ro()->data(), CobsEncoder::size);
-    return stream;
-}
-
 }; // namespace RP2040
 
 #endif

@@ -11,6 +11,17 @@ cflag_groups:
 ldflag_groups:
   RP2040: [-Tsrc/link.ld]
 
+common_cflags:
+  # Same as yambs default.
+  - -Wall
+  - -Werror
+  - -Wextra
+  - -Wpedantic
+  - -ffunction-sections
+  # Additions below.
+  - -Wno-address-of-packed-member
+  - -Wno-pragma-once-outside-header  # for editing
+
 variants:
   RP2040:
     prefix: "arm-picolibc-eabi-"
@@ -22,7 +33,8 @@ dependencies:
   # - github: {repo: picolibc-semihost, owner: libre-embedded}
   - directory: ../picolibc-semihost
     as_source: true
-  - github: {repo: coral, owner: libre-embedded}
+  # - github: {repo: coral, owner: libre-embedded}
+  - directory: ../coral
     as_source: true
   - directory: ../hal-rp2040
     as_source: true

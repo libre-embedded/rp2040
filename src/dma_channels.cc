@@ -29,9 +29,6 @@ struct DmaChannels::Channel *DmaChannels::get_channel(void)
 
 DmaChannels::DmaChannels()
 {
-    /* Enable DMA. */
-    BOUNCE(dma);
-
     num_channels = DMA->N_CHANNELS;
 
     for (auto i = 0; i < num_channels; i++)
@@ -39,7 +36,7 @@ DmaChannels::DmaChannels()
         channels[i].mask = 1 << i;
         channels[i].control = &DMA->CONTROL[i];
         channels[i].debug = &DMA->DEBUG[i];
-        channels[i].index = 1;
+        channels[i].index = i;
         allocated[i] = false;
     }
 }

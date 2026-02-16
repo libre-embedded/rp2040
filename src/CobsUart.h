@@ -1,0 +1,211 @@
+#pragma once
+
+#include "DmaChannel.h"
+#include "coral/buffer/cobs/Decoder.h"
+#include "coral/buffer/cobs/Encoder.h"
+#include "coral/logging/LogInterface.h"
+#include "hal-rp2040/generated/structs/io_bank.h"
+#include "interrupts.h"
+#include "macros.h"
+
+namespace RP2040
+{
+
+template <uint8_t _core>
+struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
+{
+    static constexpr uint8_t dma_channel_offset =
+        (num_dma_channels / 2) * _core;
+
+    using TxDma = DmaChannel<dma_channel_offset, _core>;
+    using RxDma = DmaChannel<dma_channel_offset + 1, _core>;
+    using TxBuffer = TxDma::template Buffer<>;
+    using RxBuffer = RxDma::template Buffer<>;
+    using LogBuffer = Coral::CircularBuffer<TxBuffer::Depth, char>;
+
+    using Decoder = Coral::Cobs::MessageDecoder<RxBuffer::Depth, char>;
+
+    TxBuffer tx;
+    RxBuffer rx;
+    Decoder decoder;
+    Coral::Cobs::MessageEncoder encoder;
+    LogBuffer log_buffer;
+
+    static inline volatile uint32_t *dma_status(void)
+        requires(_core == 0)
+    {
+        return &DMA->INTS0;
+    }
+    static inline volatile uint32_t *dma_status(void)
+        requires(_core == 1)
+    {
+        return &DMA->INTS1;
+    }
+
+    inline void poll_interrupt(void)
+    {
+        auto *stat = dma_status();
+        auto current = *stat;
+        decltype(current) status_w = 0;
+
+        if (current & TxDma::mask)
+        {
+            tx.pop_n(nullptr, TxDma::debug()->DBG_TCR);
+            status_w |= TxDma::mask;
+        }
+        if (current & RxDma::mask)
+        {
+            rx.push_n(nullptr, 1, true);
+            status_w |= RxDma::mask;
+        }
+
+        *stat = status_w;
+
+        if (status_w & TxDma::mask)
+        {
+            poll_tx_raw();
+        }
+        if (status_w & RxDma::mask)
+        {
+            poll_rx_raw();
+        }
+    }
+
+    inline void poll_rx_raw(void)
+    {
+        auto *ctl = RxDma::control();
+        if (!rx.full() and !ctl->get_CTRL_TRIG_BUSY())
+        {
+            ctl->AL1_TRANS_COUNT_TRIG = 1;
+        }
+    }
+
+    inline void poll_tx_raw(void)
+    {
+        auto count = tx.state.data_available();
+        auto *ctl = TxDma::control();
+        if (count and !ctl->get_CTRL_TRIG_BUSY())
+        {
+            ctl->AL1_TRANS_COUNT_TRIG = count;
+        }
+    }
+
+    inline void poll_tx(void)
+    {
+        typename TxDma::Lock lock;
+        poll_tx_raw();
+    }
+
+    inline void flush_tx(void)
+    {
+        while (!tx.empty())
+        {
+            poll_tx();
+        }
+    }
+
+    inline void poll(void)
+    {
+        /* Check Transmit. */
+        poll_tx();
+
+        /* Check receive. */
+        {
+            typename RxDma::Lock lock;
+            poll_rx_raw();
+        }
+
+        decoder.dispatch(rx);
+    }
+
+    static inline void uart_isr(volatile uart *instance)
+    {
+        uint8_t data;
+        while (!instance->get_UARTFR_RXFE())
+        {
+            data = instance->get_UARTDR_DATA();
+        }
+        (void)data;
+        instance->UARTICR = instance->UARTMIS;
+    }
+
+    static constexpr std::size_t prefix_length = sizeof(struct_id_t) + 3;
+
+    inline void initialize(void)
+    {
+        tx.clear();
+        rx.clear();
+        log_buffer.reset();
+
+        /* Custom message header. */
+        log_buffer.template write<default_endian>(struct_id_t());
+        log_buffer.template write<default_endian, uint8_t>(48 + _core);
+        log_buffer.template write<default_endian>('|');
+        log_buffer.template write<default_endian>(' ');
+
+        auto &interrupts = Interrupts::singleton();
+
+        if (_core)
+        {
+            IO_BANK0->set_GPIO4_CTRL_FUNCSEL(
+                IO_BANK_GPIO4_CTRL_FUNCSEL::uart1_tx);
+            IO_BANK0->set_GPIO5_CTRL_FUNCSEL(
+                IO_BANK_GPIO5_CTRL_FUNCSEL::uart1_rx);
+            interrupts.set_handler([]() { uart_isr(UART0); },
+                                   Interrupts::IRQ::UART0);
+        }
+        else
+        {
+            IO_BANK0->set_GPIO0_CTRL_FUNCSEL(
+                IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
+            IO_BANK0->set_GPIO1_CTRL_FUNCSEL(
+                IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
+            interrupts.set_handler([]() { uart_isr(UART1); },
+                                   Interrupts::IRQ::UART1);
+        }
+
+        interrupts.set_handler([this]() { poll_interrupt(); },
+                               _core ? Interrupts::IRQ::DMA1
+                                     : Interrupts::IRQ::DMA0);
+
+        // configure baud
+        auto *instance = _core ? UART1 : UART0;
+        instance->set_UARTIBRD(4); // 2 - 4mbaud
+        instance->set_UARTFBRD(0);
+        instance->set_UARTLCR_H(false, false, false, false, true, 3, false);
+        instance->set_UARTCR(true, false, false, false, true, true, false,
+                             false, false, false, false, false);
+        instance->set_UARTDMACR(true, true, true);
+        instance->set_UARTIMSC(false, false, false, false, false, false, false,
+                               true, true, true, true);
+
+        TxDma::configure_uart_tx(tx);
+        RxDma::configure_uart_rx(rx);
+
+        TxDma::enable_interrupt();
+        RxDma::enable_interrupt();
+    }
+
+    void vlog_impl(const char *fmt, va_list args)
+    {
+        auto n = vsnprintf((char *)(log_buffer.head() + prefix_length),
+                           LogBuffer::Depth - prefix_length, fmt, args);
+        if (n > 0)
+        {
+            while (!encoder.stage(log_buffer.head(), n + prefix_length))
+            {
+                poll_tx();
+            }
+            {
+                bool encoded = false;
+                while (!encoded)
+                {
+                    encoded = encoder.encode(tx);
+                    poll_tx();
+                }
+            }
+        }
+    }
+};
+
+} // namespace RP2040

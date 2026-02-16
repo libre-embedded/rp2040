@@ -1,6 +1,8 @@
 #pragma once
 
 #include "coral/buffer/PcBuffer.h"
+#include "coral/buffer/cobs/Encoder.h"
+#include "coral/logging/LogInterface.h"
 #include "dma_channels.h"
 #include "hal-rp2040/generated/structs/uart.h"
 #include "macros.h"
@@ -9,27 +11,73 @@
 namespace RP2040
 {
 
-template <uint8_t _tx_lock, uint8_t _rx_lock, auto _num_bits = 8,
-          typename element_t = char>
+template <uint8_t _tx_lock, uint8_t _rx_lock, uint8_t _poll_lock,
+          auto _num_bits = 8, typename element_t = char>
 class DmaUart
 {
   public:
-    using Buffer =
-        Coral::PcBuffer<1u << _num_bits, element_t, 1u << _num_bits>;
+    static constexpr auto Depth = 1u << _num_bits;
     using TxLock = Spinlock<_tx_lock>;
     using RxLock = Spinlock<_rx_lock>;
+    using PollLock = Spinlock<_poll_lock>;
+    using TxBuffer = Coral::PcBuffer<Depth, element_t, Depth, TxLock>;
+    using RxBuffer = Coral::PcBuffer<Depth, element_t, Depth, RxLock>;
+
+    template <std::endian endianness = default_endian,
+              std::integral T = struct_id_t>
+    class Logger : public Coral::LogInterface<Logger<endianness, T>>
+    {
+      public:
+        Logger(DmaUart *_uart) : buf(), uart(_uart)
+        {
+            /* Custom message header. */
+            buf.template write<endianness>(T());
+
+            // add interface for log prefix for '0| ' and '1| '
+        }
+
+        void vlog_impl(const char *fmt, va_list args)
+        {
+            auto n = vsnprintf((char *)(buf.head() + sizeof(T)),
+                               Depth - sizeof(T), fmt, args);
+            if (n > 0)
+            {
+                if (ToBool(uart->encoder.stage(buf.head(), n + sizeof(T))))
+                {
+                    bool encoded = false;
+                    while (!encoded)
+                    {
+                        encoded = uart->encoder.encode<TxBuffer, element_t>(
+                            uart->tx);
+                        uart->poll();
+                    }
+                }
+            }
+        }
+
+      protected:
+        Coral::CircularBuffer<Depth, char> buf;
+        DmaUart *uart;
+    };
 
     static inline uint8_t num_bits(void)
     {
         return _num_bits;
     }
 
-    DmaUart(volatile uart *UART = UART0) : tx(), rx()
+    DmaUart() : tx(), rx(), tx_dma(nullptr), rx_dma(nullptr), encoder()
+    {
+    }
+
+    void initialize(volatile uart *UART = UART0)
     {
         tx.clear();
         rx.clear();
+
         tx_dma = DmaChannels::singleton().get_channel();
         rx_dma = DmaChannels::singleton().get_channel();
+
+        // could check that tx_dma and rx_dma are not null
 
         /* Configure DMA transmit channel. */
         tx_dma->control->set_AL1_CTRL(true, false, DMA_DATA_SIZE::BYTE, true,
@@ -68,25 +116,40 @@ class DmaUart
             BOUNCE(uart1);
             status = &DMA->INTS1;
         }
-
-        tx_pending = false;
     }
 
-    Buffer tx;
-    Buffer rx;
+    TxBuffer tx;
+    RxBuffer rx;
     struct DmaChannels::Channel *tx_dma;
     struct DmaChannels::Channel *rx_dma;
     volatile uint32_t *status;
-    bool tx_pending;
+    Coral::Cobs::MessageEncoder encoder;
+
+    template <std::endian endianness = default_endian,
+              std::integral T = struct_id_t>
+    Logger<endianness, T> logger(void)
+    {
+        return Logger<endianness, T>(this);
+    }
 
     inline void poll(void)
     {
-        poll_interrupt();
-        poll_tx();
-        poll_rx();
+        if (PollLock::trylock())
+        {
+            auto count = tx.state.data_available();
+            if (count and !tx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                tx_dma->control->AL1_TRANS_COUNT_TRIG = count;
+            }
+            if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
+            {
+                rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
+            }
+
+            PollLock::release();
+        }
     }
 
-  protected:
     inline void poll_interrupt(void)
     {
         auto current = *status;
@@ -94,49 +157,20 @@ class DmaUart
 
         if (current & tx_dma->mask)
         {
-            {
-                TxLock tx_lock;
-                tx.pop_n(nullptr, tx_dma->debug->DBG_TCR);
-            }
+            tx.pop_n(nullptr, tx_dma->debug->DBG_TCR);
             status_w |= tx_dma->mask;
-            tx_pending = false;
         }
         if (current & rx_dma->mask)
         {
-            {
-                RxLock rx_lock;
-                rx.push_n(nullptr, rx_dma->debug->DBG_TCR);
-            }
+            rx.push_n(nullptr, 1);
             status_w |= rx_dma->mask;
         }
         if (status_w)
         {
             *status = status_w;
         }
-    }
 
-    inline void poll_tx(void)
-    {
-        if (!tx_pending and !tx.empty() and
-            !tx_dma->control->get_CTRL_TRIG_BUSY())
-        {
-            {
-                TxLock tx_lock;
-                tx_dma->control->AL1_TRANS_COUNT_TRIG =
-                    tx.state.data_available();
-            }
-            tx_pending = true;
-        }
-    }
-
-    inline void poll_rx(void)
-    {
-        if (!rx.full() and !rx_dma->control->get_CTRL_TRIG_BUSY())
-        {
-            // max(1, rx fifo depth)
-            // could set RXIFLSEL and check fifo interrupt status
-            rx_dma->control->AL1_TRANS_COUNT_TRIG = 1;
-        }
+        poll();
     }
 };
 

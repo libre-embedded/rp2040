@@ -5,18 +5,20 @@ PROVIDE (__heap_start = __end__);
 PROVIDE (__heap_end = __HeapLimit);
  */
 
+/*
 MEMORY
 {
-    SCRATCH(rwx) : ORIGIN = 0x20040000, LENGTH = 8k /* SRAM4+5 */
-    /* SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k /* SRAM4 */
-    /* SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k /* SRAM5 */
+    scratch(rwx) : ORIGIN = 0x20040000, LENGTH = 8k /* SRAM4+5 /
+    SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k /* SRAM4 /
+    SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k /* SRAM5 /
 }
+*/
 
 __flash = 0x10000000;
 __flash_size = 0x200000;
 __ram = 0x20000000;
-__ram_size = 256k;
-__stack_size = 16k;
+__ram_size = 264k;
+__stack_size = 8k - 256;
 
 /*****************************************************************************/
 
@@ -44,7 +46,7 @@ PHDRS
 
 SECTIONS
 {
-	PROVIDE(__stack = ORIGIN(ram) + LENGTH(ram));
+	PROVIDE(__stack = ORIGIN(ram) + LENGTH(ram) - 256);
 
 	.flash_begin : {
 		__flash_binary_start = .;
@@ -339,11 +341,6 @@ SECTIONS
 	.stack (NOLOAD) : {
 		. += (DEFINED(__stack_size) ? __stack_size : 0x00001000);
 	} >ram :ram
-
-	.stack1_dummy (NOLOAD):
-	{
-		KEEP(*(.stack1*))
-	} > SCRATCH
 
 	/* Throw away C++ exception handling information */
 

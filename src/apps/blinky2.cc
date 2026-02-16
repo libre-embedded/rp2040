@@ -35,10 +35,8 @@ void do_reset_boot(CommandLine &cli)
     RP2040::reset(true);
 }
 
-using ConsoleUart = RP2040::DmaUart<0, 1>;
-using CobsUart = RP2040::DmaUart<2, 3>;
-static ConsoleUart *stdio = nullptr;
-static CobsUart *cobs_out = nullptr;
+RP2040::DmaUart<0, 1, 2> console;
+RP2040::DmaUart<3, 4, 5> cobs;
 RP2040::StructReceiver receiver;
 
 namespace RP2040
@@ -52,33 +50,7 @@ void do_print(CommandLine &cli)
 
     auto val = RP2040::systick;
     printf("Hello, world! (%lu.%lus)\n", val / 1000, val % 1000);
-    if (cobs_out)
-    {
-
-        static constexpr auto buf_siz = 64;
-        Coral::MessageBuffer<buf_siz, 1> buffer;
-        RP2040::byte_array<buf_siz> raw;
-        std::size_t len;
-        {
-            auto ctx = buffer.context();
-            ctx.custom<RP2040::default_endian, RP2040::struct_id_t>(
-                (const std::byte *)"Hello, world!", strlen("Hello, world!"));
-        }
-        buffer.get_message(raw.data(), len);
-
-        /*
-        Coral::Cobs::MessageEncoder encoder("Hello, world!",
-                                            strlen("Hello, world!"));
-        */
-        Coral::Cobs::MessageEncoder encoder(raw.data(), len);
-
-        bool encoded = false;
-        while (!encoded)
-        {
-            CobsUart::TxLock tx_lock;
-            encoded = encoder.encode<CobsUart::Buffer, char>(cobs_out->tx);
-        }
-    }
+    cobs.logger<>().log("Hello, world! (%lu.%lus)", val / 1000, val % 1000);
 }
 
 void register_commands(CommandLineApp &app)
@@ -95,13 +67,10 @@ int main(void)
     using namespace RP2040;
     (void)enable_semihosting;
 
-    stdio = nullptr;
     platform_init();
 
-    ConsoleUart console(UART0);
-    stdio = &console;
-    CobsUart cobs(UART1);
-    cobs_out = &cobs;
+    console.initialize(UART0);
+    cobs.initialize(UART1);
 
     // (128 * 10^6)/(16 * 4000000) = 2
     UART0->set_UARTIBRD(2);
@@ -129,13 +98,22 @@ int main(void)
     /* Set pin to SIO mux and enable via SIO. */
     LedPin::initialize();
 
-    launch_core1([&console, &cobs]() {
+    launch_core1([]() {
         Interrupts::install_systick(128000);
+
+        Interrupts::singleton().set_handler(
+            []() {
+                cobs.poll_interrupt();
+                cobs.poll();
+            },
+            Interrupts::IRQ::DMA1);
 
         uint32_t toggles = 0;
         while (true)
         {
+            console.poll_interrupt();
             console.poll();
+
             cobs.poll();
 
             if (toggles < systick / 500)
@@ -146,14 +124,19 @@ int main(void)
         }
     });
 
-    receiver.non_struct = [](const std::byte *data, std::size_t len) {
+    App app(register_commands);
+
+    receiver.non_struct = [&app](const std::byte *data, std::size_t len) {
+        /*
         printf("Custom message: '");
         for (decltype(len) i = 0; i < len; i++)
         {
             putc((char)data[i], stdout);
         }
         printf("'.\n");
+        */
 
+        app.buf.push_n((const char *)data, len);
         return len;
     };
 
@@ -170,19 +153,17 @@ int main(void)
         receiver.handle_message<>((const std::byte *)message.data(), len);
     });
 
-    App app(register_commands);
     char elem;
     while (true)
     {
         app.poll_stdin();
 
+        decoder.dispatch(cobs.rx);
+
         /* Handle input data. */
         while (!console.rx.empty())
         {
-            {
-                ConsoleUart::RxLock rx_lock;
-                console.rx.pop(elem);
-            }
+            console.rx.pop(elem);
 
             if (elem == '\r')
             {
@@ -197,12 +178,6 @@ int main(void)
                 app.buf.push(elem);
             }
         }
-
-        if (!cobs.rx.empty())
-        {
-            CobsUart::RxLock rx_lock;
-            decoder.dispatch(cobs.rx);
-        }
     }
 
     return 0;
@@ -213,19 +188,13 @@ extern "C" int putc_extra(char c, FILE *file, bool semihosting_enabled)
     (void)file;
     (void)semihosting_enabled;
 
-    if (stdio)
+    if (c == '\n')
     {
-        ConsoleUart::TxLock tx_lock;
-
-        if (c == '\n')
-        {
-            // should push into an intermediate buffer until here
-            stdio->tx.push_n("\r\n", 2);
-        }
-        else
-        {
-            stdio->tx.push(c);
-        }
+        console.tx.push_n("\r\n", 2);
+    }
+    else
+    {
+        console.tx.push(c);
     }
 
     return 0;

@@ -93,7 +93,7 @@ void core1_main(void)
     core1_trampoline();
 }
 
-static byte_array<8192> __attribute__((section(".stack1"))) core1_stack;
+static byte_array<8192> core1_stack;
 
 void launch_core1(Core1Main main)
 {
