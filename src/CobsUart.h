@@ -184,7 +184,10 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
                            LogBuffer::Depth - prefix_length, fmt, args);
         if (n > 0)
         {
-            if (ToBool(encoder.stage(log_buffer.head(), n + prefix_length)))
+            while (!encoder.stage(log_buffer.head(), n + prefix_length))
+            {
+                poll_tx();
+            }
             {
                 bool encoded = false;
                 while (!encoded)
