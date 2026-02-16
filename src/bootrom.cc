@@ -31,6 +31,24 @@ static inline void *rom_func_lookup(uint32_t code)
 
 void reset(bool bootloader)
 {
+    if (!SIO->CPUID)
+    {
+        reset_core1();
+    }
+
+    /*
+    PSM->set_FRCE_OFF_proc0();
+    while (!PSM->get_FRCE_OFF_proc0())
+    {
+        ;
+    }
+    PSM->clear_FRCE_OFF_proc0();
+    while (!PSM->get_DONE_proc0())
+    {
+        ;
+    }
+    */
+
     if (bootloader)
     {
         // need to test from core1
@@ -40,24 +58,6 @@ void reset(bool bootloader)
     }
     else
     {
-        if (!SIO->CPUID)
-        {
-            reset_core1();
-        }
-        else
-        {
-            PSM->set_FRCE_OFF_proc0();
-            while (!PSM->get_FRCE_OFF_proc0())
-            {
-                ;
-            }
-            PSM->clear_FRCE_OFF_proc0();
-            while (!PSM->get_DONE_proc0())
-            {
-                ;
-            }
-        }
-
         PPB->set_AIRCR(false, true, 0x05FA);
     }
 

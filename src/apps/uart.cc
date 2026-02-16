@@ -21,6 +21,8 @@ template <uint32_t millis, uint8_t _core> void toggler_run(Core<_core> &core)
     auto tick = microseconds();
     auto toggler = Millis<millis>(tick);
 
+    core.uart.log("%s %lums", __func__, millis);
+
     while (true)
     {
         core.uart.poll();
