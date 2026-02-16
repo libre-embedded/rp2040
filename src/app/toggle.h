@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core2.h"
+#include "Periodic.h"
 #include "pin.h"
 
 namespace RP2040
@@ -12,14 +13,11 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
   public:
     using TogglePin = SioPin<pin>;
 
-    static inline void board_init(void)
-    {
-        TogglePin::initialize();
-    }
-
     inline void initialize(us_tick_t tick, Core<_core> &core)
     {
         toggler.current = tick;
+
+        TogglePin::initialize();
 
         core.uart.log("app init %lu.%06lus", (uint32_t)(tick / 1000000),
                       (uint32_t)(tick % 1000000));
