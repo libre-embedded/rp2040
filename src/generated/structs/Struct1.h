@@ -420,18 +420,6 @@ struct [[gnu::packed]] Struct1
 static_assert(sizeof(Struct1) == Struct1::size);
 static_assert(ifgen_struct<Struct1>);
 
-/* Stream interfaces. */
-inline byte_istream &operator>>(byte_istream &stream, Struct1 &instance)
-{
-    stream.read(instance.raw()->data(), Struct1::size);
-    return stream;
-}
-inline byte_ostream &operator<<(byte_ostream &stream, const Struct1 &instance)
-{
-    stream.write(instance.raw_ro()->data(), Struct1::size);
-    return stream;
-}
-
 }; // namespace RP2040
 
 #endif
