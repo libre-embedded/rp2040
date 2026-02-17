@@ -90,6 +90,29 @@ void clock_init(void)
     /* Enable peripheral clock. */
     CLOCKS->set_CLK_PERI_CTRL_AUXSRC(CLOCKS_CLK_PERI_CTRL_AUXSRC::clk_sys);
     CLOCKS->set_CLK_PERI_CTRL_ENABLE();
+
+    /* Configure USB PLL. */
+    BOUNCE(pll_usb);
+    PLL_USB->set_CS_REFDIV(1);
+    PLL_USB->set_FBDIV_INT(100);
+
+    /* Turn on power and VCO. */
+    PLL_USB->set_PWR(false /* PD */, true /* DSMPD */, true /* POSTDIVPD */,
+                     false /* VCOPD */);
+    while (!PLL_USB->get_CS_LOCK())
+    {
+        ;
+    }
+
+    /* Set up post dividers. */
+    PLL_USB->set_PRIM_POSTDIV1(5);
+    PLL_USB->set_PRIM_POSTDIV2(5);
+    PLL_USB->clear_PWR_POSTDIVPD();
+
+    /* Switch ADC to USB PLL. */
+    CLOCKS->set_CLK_ADC_CTRL_AUXSRC(
+        CLOCKS_CLK_ADC_CTRL_AUXSRC::clksrc_pll_usb);
+    CLOCKS->set_CLK_ADC_CTRL_ENABLE();
 }
 
 } // namespace RP2040
