@@ -186,24 +186,27 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         RxDma::enable_interrupt();
     }
 
+    inline void blocking_write(const char *data, std::size_t len)
+    {
+        while (!encoder.stage(data, len))
+        {
+            poll_tx();
+        }
+        bool encoded = false;
+        while (!encoded)
+        {
+            encoded = encoder.encode(tx);
+            poll_tx();
+        }
+    }
+
     void vlog_impl(const char *fmt, va_list args)
     {
         auto n = vsnprintf((char *)(log_buffer.head() + prefix_length),
                            LogBuffer::Depth - prefix_length, fmt, args);
         if (n > 0)
         {
-            while (!encoder.stage(log_buffer.head(), n + prefix_length))
-            {
-                poll_tx();
-            }
-            {
-                bool encoded = false;
-                while (!encoded)
-                {
-                    encoded = encoder.encode(tx);
-                    poll_tx();
-                }
-            }
+            blocking_write(log_buffer.head(), n + prefix_length);
         }
     }
 };

@@ -19,7 +19,15 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
         logger.current = tick;
         TogglePin::initialize();
 
-        (void)core;
+        if (!_core)
+        {
+            core.peer.decoder.callback =
+                [&core](const Core<_core>::Sio::Decoder::Array &message,
+                        std::size_t len) {
+                    core.uart.blocking_write((const char *)message.data(),
+                                             len);
+                };
+        }
     }
 
     inline void loop(us_tick_t tick, Core<_core> &core)
@@ -30,8 +38,18 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
         }
         if (logger.poll(tick))
         {
-            core.uart.log("(toggle) %lu.%06lus", (uint32_t)(tick / 1000000),
-                          (uint32_t)(tick % 1000000));
+            if (_core)
+            {
+                core.peer.log("(toggle) %lu.%06lus",
+                              (uint32_t)(tick / 1000000),
+                              (uint32_t)(tick % 1000000));
+            }
+            else
+            {
+                core.uart.log("(toggle) %lu.%06lus",
+                              (uint32_t)(tick / 1000000),
+                              (uint32_t)(tick % 1000000));
+            }
         }
     }
 

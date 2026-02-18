@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CobsSio.h"
 #include "CobsUart.h"
 #include "bootrom.h"
 #include "clock.h"
@@ -30,6 +31,7 @@ Core<core> &get_core(void)
 template <uint8_t _core> struct Core
 {
     using Uart = CobsUart<_core>;
+    using Sio = CobsSio<Uart::TxBuffer::Depth>;
     using CommandProcessor = Coral::StringCommandProcessor<128>;
 
     Core() : processor(command_buffer)
@@ -86,6 +88,7 @@ template <uint8_t _core> struct Core
                 static_cast<T *>(this)->loop(tick, core);
 
                 core.uart.poll();
+                core.peer.poll();
             }
         }
     };
@@ -93,6 +96,7 @@ template <uint8_t _core> struct Core
     inline void initialize(void)
     {
         uart.initialize();
+        peer.initialize();
         tx_data_buffer.clear();
 
         /* Set up command handling. */
@@ -133,6 +137,7 @@ template <uint8_t _core> struct Core
     }
 
     Uart uart;
+    Sio peer;
     StructReceiver receiver;
     CommandProcessor::Buffer command_buffer;
     CommandProcessor processor;
