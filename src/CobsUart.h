@@ -107,6 +107,12 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         {
             poll_tx();
         }
+
+        auto *ctl = TxDma::control();
+        while (ctl->get_CTRL_TRIG_BUSY())
+        {
+            ;
+        }
     }
 
     inline void poll(void)

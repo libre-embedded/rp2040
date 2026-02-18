@@ -1,27 +1,104 @@
-#include "coral/buffer/cobs/Decoder.h"
+#pragma once
+
+#include "CobsSio.h"
+#include "CobsUart.h"
+#include "bootrom.h"
+#include "clock.h"
+#include "coral/buffer/MessageBuffer.h"
 #include "coral/cli/StringCommandProcessor.h"
-#include "dma_uart.h"
+#include "core1.h"
 #include "generated/custom/struct_receiver.h"
-#include "hal-rp2040/generated/structs/io_bank.h"
 
 namespace RP2040
 {
 
-extern volatile uint32_t systick;
-
-using CommandProcessor = Coral::StringCommandProcessor<128>;
-
-template <uint8_t _tx_lock, uint8_t _rx_lock, uint8_t _poll_lock> class Core
+template <uint8_t _core> struct Core;
+Core<0> &get_core0(void);
+Core<1> &get_core1(void);
+template <uint8_t core>
+Core<core> &get_core(void)
+    requires(core == 0)
 {
-  public:
-    using Uart = DmaUart<_tx_lock, _rx_lock, _poll_lock>;
-    using Decoder = Coral::Cobs::MessageDecoder<Uart::Depth, char>;
-    using Log = Uart::template Logger<>;
+    return get_core0();
+}
+template <uint8_t core>
+Core<core> &get_core(void)
+    requires(core == 1)
+{
+    return get_core1();
+}
 
-    Core()
-        : uart(), receiver(), processor(command_buffer), decoder(),
-          command_buffer()
+template <uint8_t _core> struct Core
+{
+    using Uart = CobsUart<_core>;
+    using Sio = CobsSio<Uart::TxBuffer::Depth>;
+    using CommandProcessor = Coral::StringCommandProcessor<128>;
+
+    Core() : processor(command_buffer)
     {
+    }
+
+    template <class T> class App
+    {
+      public:
+        App()
+        {
+            auto &core = get_core<_core>();
+            core.initialize();
+
+            /* App initialization. */
+            // some constructor-destructor based logging would be useful
+            auto tick = microseconds();
+            static_cast<T *>(this)->initialize(tick, core);
+            auto delta = microseconds() - tick;
+            core.uart.log("initialization: %lu.%06lus",
+                          (uint32_t)(delta / 1000000),
+                          (uint32_t)(delta % 1000000));
+
+            /* App loop. */
+            while (true)
+            {
+                if (core.uart.decoder.stats(
+                        &core.receiver.mcu_decoder.buffer_bytes,
+                        &core.receiver.mcu_decoder.dropped_bytes,
+                        &core.receiver.mcu_decoder.message_count))
+                {
+                    {
+                        auto ctx = core.tx_data_buffer.context();
+                        ctx.template point<default_endian>(
+                            &core.receiver.mcu_decoder);
+                    }
+                    std::size_t size;
+                    core.tx_data_buffer.get_message(core.tx_data_raw.data(),
+                                                    size);
+                    while (!core.uart.encoder.stage(core.tx_data_raw.data(),
+                                                    size))
+                    {
+                        core.uart.poll_tx();
+                    }
+                    bool encoded = false;
+                    while (!encoded)
+                    {
+                        encoded = core.uart.encoder.encode(core.uart.tx);
+                        core.uart.poll_tx();
+                    }
+                }
+
+                tick = microseconds();
+                static_cast<T *>(this)->loop(tick, core);
+
+                core.uart.poll();
+                core.peer.poll();
+            }
+        }
+    };
+
+    inline void initialize(void)
+    {
+        uart.initialize();
+        peer.initialize();
+        tx_data_buffer.clear();
+
         /* Set up command handling. */
         receiver.non_struct = [this](const std::byte *data, std::size_t len) {
             command_buffer.push_n((char *)data, len);
@@ -30,60 +107,44 @@ template <uint8_t _tx_lock, uint8_t _rx_lock, uint8_t _poll_lock> class Core
         };
 
         /* Connect struct receiver. */
-        decoder.callback = [this](const Decoder::Array &message,
-                                  std::size_t len) {
+        uart.decoder.callback = [this](const Uart::Decoder::Array &message,
+                                       std::size_t len) {
             receiver.handle_message<>((const std::byte *)message.data(), len);
+        };
+
+        processor.handler = [this](const char **words, std::size_t count) {
+            if (!strcmp(words[0], "reset"))
+            {
+                uart.log("Handling 'reset'.");
+                uart.flush_tx();
+                reset(false);
+            }
+            else if (!strcmp(words[0], "bootloader"))
+            {
+                uart.log("Handling 'bootloader'.");
+                uart.flush_tx();
+                reset(true);
+            }
+            else
+            {
+                uart.log("%u words", count);
+                for (std::size_t i = 0; i < count; i++)
+                {
+                    uart.log("[%u]%s", i, words[i]);
+                }
+            }
         };
     }
 
-    inline uint32_t ticks(void)
-    {
-        return systick;
-    }
-
-    inline void poll(void)
-    {
-        uart.poll();
-        decoder.dispatch(uart.rx);
-    }
-
-    inline void initialize(bool core)
-    {
-        auto uart_inst = core ? UART1 : UART0;
-        uart.initialize(uart_inst);
-
-        // slow down for pi?
-        uart_inst->set_UARTIBRD(2);
-        uart_inst->set_UARTFBRD(0);
-        uart_inst->set_UARTLCR_H(false, false, false, false, true, 3, false);
-        uart_inst->set_UARTCR(true, false, false, false, true, true, false,
-                              false, false, false, false, false);
-        uart_inst->set_UARTDMACR(true, true, true);
-
-        /* Pins. */
-        if (core)
-        {
-            IO_BANK0->set_GPIO4_CTRL_FUNCSEL(
-                IO_BANK_GPIO4_CTRL_FUNCSEL::uart1_tx);
-            IO_BANK0->set_GPIO5_CTRL_FUNCSEL(
-                IO_BANK_GPIO5_CTRL_FUNCSEL::uart1_rx);
-        }
-        else
-        {
-            IO_BANK0->set_GPIO0_CTRL_FUNCSEL(
-                IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
-            IO_BANK0->set_GPIO1_CTRL_FUNCSEL(
-                IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
-        }
-    }
-
     Uart uart;
+    Sio peer;
     StructReceiver receiver;
+    CommandProcessor::Buffer command_buffer;
     CommandProcessor processor;
 
-    // protected:
-    Decoder decoder;
-    CommandProcessor::Buffer command_buffer;
+    /* telemetry */
+    Coral::MessageBuffer<Uart::TxBuffer::Depth, 1> tx_data_buffer;
+    byte_array<Uart::TxBuffer::Depth> tx_data_raw;
 };
 
 } // namespace RP2040
