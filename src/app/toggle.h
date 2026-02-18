@@ -29,10 +29,9 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
                                              len);
                 };
 
-            core.uart.log("0x%04x", Pio::jmp<0, Pio::JmpOp::NOT_OSRE>(5));
-            core.uart.log("0x%04x",
-                          Pio::wait<3, true, Pio::WaitSrc::IRQ, 3>());
-            core.uart.log("0x%04x", Pio::in<2, Pio::InSrc::ZERO, 1>());
+            core.uart.log("0x%04x", Pio::jmp<Pio::JmpOp::NOT_OSRE>(5));
+            core.uart.log("0x%04x", Pio::wait<Pio::WaitSrc::IRQ, true, 3>());
+            core.uart.log("0x%04x", Pio::in<Pio::InSrc::ZERO, 1>());
         }
     }
 

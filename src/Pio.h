@@ -38,7 +38,7 @@ struct Pio
         PIN = 6,
         NOT_OSRE = 7,
     };
-    template <uint8_t delay_side_set, JmpOp op>
+    template <JmpOp op = JmpOp::ALWAYS, uint8_t delay_side_set = 0>
     static inline pio_instr_t jmp(uint8_t addr)
     {
         return PIO_OPCODE(OpCode::JMP) | PIO_SIDE_SET(delay_side_set) |
@@ -51,8 +51,8 @@ struct Pio
         PIN = 1,
         IRQ = 2,
     };
-    template <uint8_t delay_side_set, bool polarity, WaitSrc src,
-              uint8_t index>
+    template <WaitSrc src, bool polarity, uint8_t index,
+              uint8_t delay_side_set = 0>
     static inline pio_instr_t wait(void)
     {
         return PIO_OPCODE(OpCode::WAIT) | PIO_SIDE_SET(delay_side_set) |
@@ -69,11 +69,103 @@ struct Pio
         ISR = 6,
         OSR = 7,
     };
-    template <uint8_t delay_side_set, InSrc src, uint8_t bit_count>
+    template <InSrc src, uint8_t bit_count, uint8_t delay_side_set = 0>
     static inline pio_instr_t in(void)
     {
         return PIO_OPCODE(OpCode::IN) | PIO_SIDE_SET(delay_side_set) |
                PIO_COND_SRC_DST(src) | PIO_ADDR_IND_DAT(bit_count);
+    }
+
+    enum class OutDst : uint8_t
+    {
+        PINS,
+        X = 1,
+        Y = 2,
+        DISCARD = 3,
+        PINDIRS = 4,
+        PC = 5,
+        ISR = 6,
+        EXEC = 7,
+    };
+    template <uint8_t bit_count, OutDst dst, uint8_t delay_side_set = 0>
+    static inline pio_instr_t out(void)
+    {
+        return PIO_OPCODE(OpCode::OUT) | PIO_SIDE_SET(delay_side_set) |
+               PIO_COND_SRC_DST(dst) | PIO_ADDR_IND_DAT(bit_count);
+    }
+
+    template <uint8_t delay_side_set = 0, bool if_full = true,
+              bool block = true>
+    static inline pio_instr_t push(void)
+    {
+        return PIO_OPCODE(OpCode::PUSH_PULL) | PIO_SIDE_SET(delay_side_set) |
+               ((if_full ? 1u : 0u) << 6u) | ((block ? 1u : 0u) << 5u);
+    }
+
+    template <uint8_t delay_side_set = 0, bool if_empty = true,
+              bool block = true>
+    static inline pio_instr_t pull(void)
+    {
+        return PIO_OPCODE(OpCode::PUSH_PULL) | PIO_SIDE_SET(delay_side_set) |
+               (1u << 7u) | ((if_empty ? 1u : 0u) << 6u) |
+               ((block ? 1u : 0u) << 5u);
+    }
+
+    enum class MovDst : uint8_t
+    {
+        PINS,
+        X = 1,
+        Y = 2,
+        EXEC = 4,
+        PC = 5,
+        ISR = 6,
+        OSR = 7,
+    };
+    enum class MovOp : uint8_t
+    {
+        NONE,
+        INVERT = 1,
+        BIT_REVERSE = 2,
+    };
+    enum class MovSrc : uint8_t
+    {
+        PINS,
+        X = 1,
+        Y = 2,
+        ZERO = 3,
+        STATUS = 5,
+        ISR = 6,
+        OSR = 7,
+    };
+    template <MovSrc src, MovDst dst, uint8_t delay_side_set = 0,
+              MovOp op = MovOp::NONE>
+    static inline pio_instr_t mov(void)
+    {
+        return PIO_OPCODE(OpCode::MOV) | PIO_SIDE_SET(delay_side_set) |
+               PIO_COND_SRC_DST(dst) | (std::to_underlying(op) << 3u) |
+               std::to_underlying(src);
+    }
+
+    template <bool clear, bool wait, uint8_t index, uint8_t delay_side_set = 0>
+    static inline pio_instr_t irq(void)
+    {
+        return PIO_OPCODE(OpCode::IRQ) | PIO_SIDE_SET(delay_side_set) |
+               ((clear ? 1u : 0u) << 6u) | ((wait ? 1u : 0u) << 5u) |
+               PIO_ADDR_IND_DAT(index);
+    }
+
+    enum class SetDst : uint8_t
+    {
+        PINS,
+        X = 1,
+        Y = 2,
+        PINDIRS = 4,
+    };
+    template <SetDst dst, uint8_t data, uint8_t delay_side_set = 0>
+    static inline pio_instr_t set(void)
+    {
+        return PIO_OPCODE(OpCode::SET) | PIO_SIDE_SET(delay_side_set) |
+               PIO_COND_SRC_DST(dst) | PIO_ADDR_IND_DAT(data);
     }
 };
 
