@@ -9,7 +9,7 @@ cflag_groups:
   RP2040: [-g, -ggdb]
 
 ldflag_groups:
-  RP2040: [-Tsrc/link.ld]
+  RP2040: [-Tsrc/crt0/link.ld]
 
 common_cflags:
   # Same as yambs default.

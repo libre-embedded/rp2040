@@ -31,12 +31,12 @@ template <uint8_t _index, uint8_t _core> struct DmaChannel
     static inline void enable_interrupt(void)
         requires(_core == 0)
     {
-        DMA->INTE0 |= mask;
+        DMA->INT0.E |= mask;
     }
     static inline void enable_interrupt(void)
         requires(_core == 1)
     {
-        DMA->INTE1 |= mask;
+        DMA->INT1.E |= mask;
     }
 
     class Lock : public Coral::ContextLock<Lock>
@@ -45,12 +45,12 @@ template <uint8_t _index, uint8_t _core> struct DmaChannel
         inline void lock(void)
             requires(_core == 0)
         {
-            DMA->INTE0 &= ~mask;
+            DMA->INT0.E &= ~mask;
         }
         inline void lock(void)
             requires(_core == 1)
         {
-            DMA->INTE1 &= ~mask;
+            DMA->INT1.E &= ~mask;
         }
         inline void unlock(void)
         {

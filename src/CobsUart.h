@@ -35,12 +35,12 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
     static inline volatile uint32_t *dma_status(void)
         requires(_core == 0)
     {
-        return &DMA->INTS0;
+        return &DMA->INT0.S;
     }
     static inline volatile uint32_t *dma_status(void)
         requires(_core == 1)
     {
-        return &DMA->INTS1;
+        return &DMA->INT1.S;
     }
 
     inline void poll_interrupt(void)
