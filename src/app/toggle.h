@@ -2,6 +2,7 @@
 
 #include "Core2.h"
 #include "Periodic.h"
+#include "Pio.h"
 #include "pin.h"
 
 namespace RP2040
@@ -27,6 +28,11 @@ class ToggleApp : public Core<_core>::App<ToggleApp<millis, pin, _core>>
                     core.uart.blocking_write((const char *)message.data(),
                                              len);
                 };
+
+            core.uart.log("0x%04x", Pio::jmp<0, Pio::JmpOp::NOT_OSRE>(5));
+            core.uart.log("0x%04x",
+                          Pio::wait<3, true, Pio::WaitSrc::IRQ, 3>());
+            core.uart.log("0x%04x", Pio::in<2, Pio::InSrc::ZERO, 1>());
         }
     }
 
