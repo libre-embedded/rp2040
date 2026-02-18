@@ -30,6 +30,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
     Decoder decoder;
     Coral::Cobs::MessageEncoder encoder;
     LogBuffer log_buffer;
+    volatile bool rx_pending;
 
     static inline volatile uint32_t *dma_status(void)
         requires(_core == 0)
@@ -47,6 +48,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         auto *stat = dma_status();
         auto current = *stat;
         decltype(current) status_w = 0;
+        auto new_rx_pending = rx_pending;
 
         if (current & TxDma::mask)
         {
@@ -57,9 +59,11 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         {
             rx.push_n(nullptr, 1, true);
             status_w |= RxDma::mask;
+            new_rx_pending = false;
         }
 
         *stat = status_w;
+        rx_pending = new_rx_pending;
 
         if (status_w & TxDma::mask)
         {
@@ -74,9 +78,10 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
     inline void poll_rx_raw(void)
     {
         auto *ctl = RxDma::control();
-        if (!rx.full() and !ctl->get_CTRL_TRIG_BUSY())
+        if (!rx_pending and !rx.full() and !ctl->get_CTRL_TRIG_BUSY())
         {
             ctl->AL1_TRANS_COUNT_TRIG = 1;
+            rx_pending = true;
         }
     }
 
@@ -136,6 +141,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         tx.clear();
         rx.clear();
         log_buffer.reset();
+        rx_pending = false;
 
         /* Custom message header. */
         log_buffer.template write<default_endian>(struct_id_t());
