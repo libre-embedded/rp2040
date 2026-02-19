@@ -146,6 +146,11 @@ struct Pio
                std::to_underlying(src);
     }
 
+    template <uint8_t delay_side_set = 0> static inline pio_instr_t nop(void)
+    {
+        return Pio::mov<MovSrc::Y, MovDst::Y, delay_side_set>();
+    }
+
     template <bool clear, bool wait, uint8_t index, uint8_t delay_side_set = 0>
     static inline pio_instr_t irq(void)
     {
