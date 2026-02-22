@@ -1,5 +1,9 @@
 #include "app.h"
 #include "app/toggle.h"
+#include "binary_info.h"
+
+bi_decl(bi_program_name("uart"));
+bi_decl(bi_program_description("COBS UART testing."));
 
 int main(void)
 {

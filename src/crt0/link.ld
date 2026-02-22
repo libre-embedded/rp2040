@@ -64,11 +64,16 @@ SECTIONS
 	.init : {
 		KEEP (*(.text.init.enter))
 		KEEP (*(.data.init.enter))
+
+		KEEP (*(.binary_info_header))
+		__binary_info_header_end = .;
+		KEEP (*(.embedded_block))
+		__embedded_block_end = .;
+
 		KEEP (*(SORT_BY_NAME(.init) SORT_BY_NAME(.init.*)))
 	} >flash AT>flash :text
 
 	.text : {
-
 		/* code */
 		*(.literal.unlikely .text.unlikely .literal.unlikely.* .text.unlikely.*)
 		*(.literal.startup .text.startup .literal.startup.* .text.startup.*)
@@ -189,6 +194,16 @@ SECTIONS
 		PROVIDE(__exidx_end = .);
 	} >flash AT>flash :text
 
+	/* Machine inspectable binary information */
+	. = ALIGN(4);
+	__binary_info_start = .;
+	.binary_info :
+	{
+		KEEP(*(.binary_info.keep.*))
+		*(.binary_info.*)
+	} >flash
+	__binary_info_end = .;
+	. = ALIGN(4);
 
 	/*
 	 * Data values which are preserved across reset
@@ -354,6 +369,11 @@ SECTIONS
 	}
 
 	*/
+
+	.flash_end : {
+		KEEP(*(.embedded_end_block*))
+		PROVIDE(__flash_binary_end = .);
+	} > FLASH
 
 	/* Stabs debugging sections.  */
 	.stab          0 : { *(.stab) }

@@ -1,4 +1,5 @@
 #include "platform.h"
+#include "binary_info.h"
 #include "clock.h"
 #include "hal-rp2040/generated/structs/resets.h"
 #include "hal-rp2040/generated/structs/sio.h"
@@ -28,5 +29,14 @@ void platform_init(void)
     BOUNCE(pio0);
     BOUNCE(pio1);
 }
+
+extern "C"
+{
+    extern char __flash_binary_end;
+}
+bi_decl(bi_binary_end((intptr_t)&__flash_binary_end));
+bi_decl(bi_program_build_date_string(__DATE__));
+bi_decl(bi_program_url("https://libre-embedded.com"));
+// bi_decl(bi_program_build_attribute("Debug"));
 
 } // namespace RP2040

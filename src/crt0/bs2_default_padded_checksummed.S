@@ -1,3 +1,4 @@
+// clang-format off
 // Padded and checksummed version of: /home/vkottler/src/project-81/pico/build/pico-sdk/src/rp2_common/boot_stage2/bs2_default.bin
 
 .cpu cortex-m0plus
