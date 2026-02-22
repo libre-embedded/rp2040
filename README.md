@@ -2,13 +2,13 @@
     =====================================
     generator=datazen
     version=3.2.3
-    hash=5da5289724353dfd77e81f3db9b33572
+    hash=6992ad54a60ade2312afcbd09a5faba4
     =====================================
 -->
 
 # rp2040 ([0.1.0](https://github.com/libre-embedded/rp2040/releases/tag/0.1.0))
 
-[![codecov](https://codecov.io/gh/libre-embedded/rp2040/branch/main/graph/badge.svg)](https://codecov.io/gh/libre-embedded/rp2040)
+[![codecov](https://codecov.io/gh/libre-embedded/rp2040/branch/master/graph/badge.svg)](https://codecov.io/gh/libre-embedded/rp2040)
 ![Build Status](https://github.com/libre-embedded/rp2040/actions/workflows/yambs-project.yml/badge.svg)
 
 *RP2040 firmware applications.*
