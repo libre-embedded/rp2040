@@ -5,6 +5,7 @@
 #include "coral/buffer/cobs/Encoder.h"
 #include "coral/logging/LogInterface.h"
 #include "hal-rp2040/generated/structs/io_bank.h"
+#include "hal-rp2xxx/generated/structs/uart.h"
 #include "interrupts.h"
 #include "macros.h"
 
@@ -129,7 +130,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
         decoder.dispatch(rx);
     }
 
-    static inline void uart_isr(volatile uart *instance)
+    static inline void uart_isr(volatile RP2XXX::uart *instance)
     {
         uint8_t data;
         while (!instance->get_UARTFR_RXFE())
@@ -163,7 +164,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
                 IO_BANK_GPIO4_CTRL_FUNCSEL::uart1_tx);
             IO_BANK0->set_GPIO5_CTRL_FUNCSEL(
                 IO_BANK_GPIO5_CTRL_FUNCSEL::uart1_rx);
-            interrupts.set_handler([]() { uart_isr(UART0); },
+            interrupts.set_handler([]() { uart_isr(RP2XXX::UART0_2040); },
                                    Interrupts::IRQ::UART0);
         }
         else
@@ -172,7 +173,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
                 IO_BANK_GPIO0_CTRL_FUNCSEL::uart0_tx);
             IO_BANK0->set_GPIO1_CTRL_FUNCSEL(
                 IO_BANK_GPIO1_CTRL_FUNCSEL::uart0_rx);
-            interrupts.set_handler([]() { uart_isr(UART1); },
+            interrupts.set_handler([]() { uart_isr(RP2XXX::UART1_2040); },
                                    Interrupts::IRQ::UART1);
         }
 
@@ -181,7 +182,7 @@ struct CobsUart : public Coral::LogInterface<CobsUart<_core>>
                                      : Interrupts::IRQ::DMA0);
 
         // configure baud
-        auto *instance = _core ? UART1 : UART0;
+        auto *instance = _core ? RP2XXX::UART1_2040 : RP2XXX::UART0_2040;
         instance->set_UARTIBRD(4); // 2 - 4mbaud
         instance->set_UARTFBRD(0);
         instance->set_UARTLCR_H(false, false, false, false, true, 3, false);

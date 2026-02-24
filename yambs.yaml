@@ -1,14 +1,14 @@
 # =====================================
 # generator=datazen
-# version=3.2.3
-# hash=9b04188ae4631b00f639e8c327d18e0c
+# version=3.2.4
+# hash=3acafa8f36693871427d6e90e31e3dd1
 # =====================================
 ---
 project:
   name: rp2040
 
   github: {owner: &self libre-embedded}
-  version: {major: 0, minor: 1, patch: 0}
+  version: {major: 0, minor: 1, patch: 1}
 variants:
   clang:
     suffix: &clang_version "-19"
