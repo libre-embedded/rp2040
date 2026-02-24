@@ -3,7 +3,7 @@
 #include "coral/ContextLock.h"
 #include "coral/buffer/PcBuffer.h"
 #include "hal-rp2040/generated/structs/dma.h"
-#include "hal-rp2040/generated/structs/uart.h"
+#include "hal-rp2xxx/generated/structs/uart.h"
 
 namespace RP2040
 {
@@ -72,7 +72,7 @@ template <uint8_t _index, uint8_t _core> struct DmaChannel
             false, false, false, false, false);
         ctl->READ_ADDR = reinterpret_cast<decltype(ctl->READ_ADDR)>(tx.head());
         ctl->WRITE_ADDR = reinterpret_cast<decltype(ctl->WRITE_ADDR)>(
-            &(_core ? UART1 : UART0)->UARTDR);
+            &(_core ? RP2XXX::UART1_2040 : RP2XXX::UART0_2040)->UARTDR);
     }
 
     template <uint8_t num_bits = default_dma_depth>
@@ -84,7 +84,7 @@ template <uint8_t _index, uint8_t _core> struct DmaChannel
             index, _core ? DMA_TREQ_SEL::UART1_RX : DMA_TREQ_SEL::UART0_RX,
             false, false, false, false, false);
         ctl->READ_ADDR = reinterpret_cast<decltype(ctl->READ_ADDR)>(
-            &(_core ? UART1 : UART0)->UARTDR);
+            &(_core ? RP2XXX::UART1_2040 : RP2XXX::UART0_2040)->UARTDR);
         ctl->WRITE_ADDR =
             reinterpret_cast<decltype(ctl->WRITE_ADDR)>(rx.head());
     }

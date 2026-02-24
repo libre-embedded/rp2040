@@ -1,12 +1,12 @@
 <!--
     =====================================
     generator=datazen
-    version=3.2.3
-    hash=6992ad54a60ade2312afcbd09a5faba4
+    version=3.2.4
+    hash=b8f491f040c0894863bee159abbe74c1
     =====================================
 -->
 
-# rp2040 ([0.1.0](https://github.com/libre-embedded/rp2040/releases/tag/0.1.0))
+# rp2040 ([0.1.1](https://github.com/libre-embedded/rp2040/releases/tag/0.1.1))
 
 [![codecov](https://codecov.io/gh/libre-embedded/rp2040/branch/master/graph/badge.svg)](https://codecov.io/gh/libre-embedded/rp2040)
 ![Build Status](https://github.com/libre-embedded/rp2040/actions/workflows/yambs-project.yml/badge.svg)

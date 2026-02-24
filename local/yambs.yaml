@@ -2,14 +2,14 @@
 includes:
   - ../config/python/yambs/cflag_groups.yaml
 
-default_target: RP2040
+default_target: rp2040
 uf2_family: RP2040
 
 cflag_groups:
-  RP2040: [-g, -ggdb]
+  rp2040: [-g, -ggdb]
 
 ldflag_groups:
-  RP2040: [-Tsrc/crt0/link.ld]
+  rp2040: [-Tsrc/crt0/link.ld]
 
 common_cflags:
   # Same as yambs default.
@@ -23,18 +23,22 @@ common_cflags:
   - -Wno-pragma-once-outside-header  # for editing
 
 variants:
-  RP2040:
+  rp2040:
     prefix: "arm-picolibc-eabi-"
     cflag_groups: [picolib, m0plus, armv6m]
     ldflag_groups: [semihost]
     targets: [uf2s]
 
 dependencies:
-  # - github: {repo: picolibc-semihost, owner: libre-embedded}
-  - directory: ../picolibc-semihost
+  # - directory: ../picolibc-semihost
+  - github: {repo: picolibc-semihost, owner: &owner libre-embedded}
     as_source: true
-  # - github: {repo: coral, owner: libre-embedded}
-  - directory: ../coral
+  # - directory: ../coral
+  - github: {repo: coral, owner: *owner}
     as_source: true
-  - directory: ../hal-rp2040
+  # - directory: ../hal-rp2040
+  - github: {repo: hal-rp2040, owner: *owner}
+    as_source: true
+  # - directory: ../hal-rp2xxx
+  - github: {repo: hal-rp2xxx, owner: *owner}
     as_source: true
